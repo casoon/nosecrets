@@ -10,6 +10,10 @@ All notable changes to this project are documented in this file. The format foll
 - **Pages:** the project site uses the current shared theme (0.27.0).
 - **Pages:** the footer links the matching CASOON service page.
 
+### Security
+
+- **Crates:** `serde_json` is updated to 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659) and `serde` to 1.0.230, which replaces the yanked 1.0.229.
+
 
 ## [0.5.2] - 2026-11-14
 

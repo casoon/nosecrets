@@ -78,3 +78,7 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# Release builds of dist (dist-workspace.toml, .github/workflows/release.yml).
+[profile.dist]
+inherits = "release"

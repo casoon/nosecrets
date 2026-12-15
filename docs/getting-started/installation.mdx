@@ -7,7 +7,8 @@ order: 1
 <Tabs
   label="Installation method"
   tabs={[
-    { id: 'curl', label: 'curl' },
+    { id: 'curl', label: 'macOS / Linux' },
+    { id: 'windows', label: 'Windows' },
     { id: 'npm', label: 'npm' },
     { id: 'cargo', label: 'Cargo' },
   ]}
@@ -15,7 +16,14 @@ order: 1
 <div slot="curl">
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/casoon/nosecrets/main/install.sh | sh
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/casoon/nosecrets/releases/latest/download/nosecrets-cli-installer.sh | sh
+```
+
+</div>
+<div slot="windows">
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/casoon/nosecrets/releases/latest/download/nosecrets-cli-installer.ps1 | iex"
 ```
 
 </div>
@@ -36,15 +44,16 @@ cargo install nosecrets-cli
 </Tabs>
 
 <Callout>
-  The release installer verifies the downloaded archive against the release SHA-256 manifest.
-  Set `NOSECRETS_INSTALL_DIR` to install somewhere other than `/usr/local/bin`.
+  The release installer verifies the downloaded archive against its SHA-256 and installs
+  `nosecrets` to `~/.local/bin` (or `$XDG_BIN_HOME`), adding the directory to `PATH` if needed.
+  Set `NOSECRETS_CLI_UNMANAGED_INSTALL=<dir>` to install somewhere else without touching `PATH`.
 </Callout>
 
 ## Requirements
 
-Prebuilt release binaries are available for Apple Silicon macOS, x64 and arm64 Linux (glibc and
-statically linked musl, for example Alpine), and x64 Windows. `install.sh` and the npm wrapper
-select the musl build automatically on musl systems. Intel macOS users should install through Cargo. Building from source requires Rust 1.88
+Prebuilt release binaries are available for macOS (Apple Silicon and Intel), x64 and arm64 Linux
+(glibc and statically linked musl, for example Alpine), and x64 and arm64 Windows. The installer
+and the npm wrapper pick the musl build on musl systems. Building from source requires Rust 1.88
 or newer. The npm wrapper requires Node.js 16 or newer.
 
 ## Verify the install

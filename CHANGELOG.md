@@ -5,8 +5,14 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- **Install:** installers from each release for macOS and Linux (`nosecrets-cli-installer.sh`) and Windows (`nosecrets-cli-installer.ps1`); new prebuilt targets for Intel macOS and Windows arm64, also in the npm package.
+
 ### Changed
 
+- **Install:** the installer puts `nosecrets` into `~/.local/bin` instead of `/usr/local/bin`; `NOSECRETS_CLI_UNMANAGED_INSTALL` chooses another directory. `install.sh` runs the release installer and replaces an existing writable `nosecrets` in place; `NOSECRETS_INSTALL_DIR` still works.
+- **Release:** releases are built with dist: archives are named `nosecrets-cli-<target>` and hold a folder with the binary, `sha256.sum` replaces `SHA256SUMS`, and an SBOM and build provenance cover every release file.
 - **Pages:** the project site uses the current shared theme (0.27.0).
 - **Pages:** the footer links the matching CASOON service page.
 

@@ -52,8 +52,12 @@ const latestRelease = config.changelog
     <Install
       commands={[
         {
-          label: 'curl',
-          command: 'curl -fsSL https://raw.githubusercontent.com/casoon/nosecrets/main/install.sh | sh',
+          label: 'macOS / Linux',
+          command: "curl --proto '=https' --tlsv1.2 -LsSf https://github.com/casoon/nosecrets/releases/latest/download/nosecrets-cli-installer.sh | sh",
+        },
+        {
+          label: 'Windows',
+          command: 'powershell -ExecutionPolicy Bypass -c "irm https://github.com/casoon/nosecrets/releases/latest/download/nosecrets-cli-installer.ps1 | iex"',
         },
         { label: 'npm', command: 'npm install -g @casoon/nosecrets' },
         { label: 'cargo', command: 'cargo install nosecrets-cli' },
@@ -132,7 +136,7 @@ const latestRelease = config.changelog
       { value: '75', label: 'built-in rules for cloud, code hosts, AI providers, databases and payment' },
       { value: '1', label: 'extra check for unknown high-entropy tokens' },
       { value: '0', label: 'network calls while scanning' },
-      { value: '3', label: 'ways to install: curl, npm, cargo' },
+      { value: '3', label: 'ways to install: installer, npm, cargo' },
     ]}
   />
 

@@ -5,9 +5,13 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-16
+
 ### Changed
 
-- **Pages:** the project site uses the current shared theme (0.27.0).
+- **Crates:** dependencies are updated to their latest patch releases, among them `clap` 4.6.10, `regex` 1.13.2, `toml` 1.2.3 and `sha2` 0.11.3.
+- **Releases:** the build provenance attestation of the release binaries is created with `actions/attest-build-provenance` 4.2.2.
+- **Pages:** the project site uses the current shared theme (0.28.0).
 - **Pages:** the footer links the matching CASOON service page.
 
 ### Security

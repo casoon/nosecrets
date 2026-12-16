@@ -8,6 +8,7 @@ export default defineConfig({
   integrations: [
     casoonPages({
       name: 'nosecrets',
+      casoon: { path: '/tool-engineering/', label: 'Tool Engineering' },
       description: 'Fast, offline secret scanning for Git pre-commit hooks.',
       tagline: 'Offline secret scanner for pre-commit',
       website: 'https://nosecrets.casoon.de',

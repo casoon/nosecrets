@@ -5,6 +5,11 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Changed
+
+- **Pages:** the project site uses the current shared theme (0.30.2).
+
+
 ## [0.5.3] - 2026-12-16
 
 ### Changed

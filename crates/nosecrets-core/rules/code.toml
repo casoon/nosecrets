@@ -59,7 +59,7 @@ min_length = 40
 id = "gitlab-pat"
 name = "GitLab Personal Access Token"
 severity = "critical"
-pattern = '''\b(glpat-[A-Za-z0-9_-]{20})\b'''
+pattern = '''\b(glpat-[A-Za-z0-9_-]{20})(?:[^A-Za-z0-9_-]|$)'''
 keywords = ["glpat-"]
 capture = 1
 

@@ -1271,3 +1271,48 @@ fn detects_azure_key_in_connection_string() {
         );
     }
 }
+
+#[test]
+fn detects_tokens_that_end_in_a_dash() {
+    for (rule_id, prefix, len) in [
+        ("gcp-api-key", "AIza", 34),
+        ("gitlab-pat", "glpat-", 19),
+        ("replicate-api-token", "r8_", 36),
+        ("heroku-api-key-v2", "HRKU-AA", 57),
+        ("square-access-token", "sq0atp-", 21),
+        ("square-oauth-secret", "sq0csp-", 42),
+    ] {
+        let token = format!("{prefix}{}-", fill(len, "aB3dE5gH7jK9"));
+        assert_rule_detects(rule_id, &token);
+    }
+}
+
+#[test]
+fn detects_cloudflare_token_under_every_spelling_of_the_name() {
+    let token = fill(40, "ab3de5gh7jk9");
+    for name in ["cf_api_token", "cf-api-token", "cfapi_token"] {
+        let content = format!("{name}: {token}\n");
+        assert_eq!(
+            scan_named(&create_detector(), "app.yml", &content),
+            ["cloudflare-api-token"],
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn connection_uri_password_that_only_contains_test_is_reported() {
+    let detector = create_detector();
+    for (password, reported) in [
+        ("Greatest9xKq2", true),
+        ("test1234", false),
+        ("my-test-pw", false),
+    ] {
+        let content = format!("postgres://app:{password}@db.acme.io/app\n");
+        assert_eq!(
+            scan_named(&detector, "app.txt", &content) == ["postgres-connection-uri"],
+            reported,
+            "{password}"
+        );
+    }
+}

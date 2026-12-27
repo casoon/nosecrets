@@ -19,6 +19,7 @@ All notable changes to this project are documented in this file. The format foll
 - **Rules:** encrypted PEM keys and PGP private key blocks are detected.
 - **Rules:** passwords are found without quotes (`.env`, YAML, properties files) and under quoted keys (JSON), API keys and secrets under quoted keys. Unquoted values and values of quoted keys need a digit, so references, labels and translations are not reported.
 - **Rules:** Azure storage keys inside a connection string are detected.
+- **Rules:** Google, GitLab, Replicate, Heroku and Square tokens that end in `-` are detected, as are Cloudflare tokens under names such as `cf-api-token`; a database password that merely contains the letters `test` is no longer taken for a placeholder.
 
 
 ## [0.5.3] - 2026-12-16

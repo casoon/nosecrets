@@ -80,5 +80,6 @@ hook cannot run, so keep `nosecrets scan --staged` as a pre-commit hook for your
   lexical check, not a shell parser.
 - Commits that are not spelled out in the command are not seen: `bash -c 'git commit'`,
   `$(...)`, scripts, aliases, shell functions and `git commit` run by another tool.
-- `cd` with `~`, variables or `-` is not resolved.- Only the `Bash` tool is checked, not file writes or other tools.
+- `cd` with `~`, variables or `-` is not resolved.
+- Only the `Bash` tool is checked, not file writes or other tools.
 - The settings snippet is documented from the [Claude Code hooks reference](https://code.claude.com/docs/en/hooks).

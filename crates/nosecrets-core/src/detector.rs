@@ -887,6 +887,37 @@ mod tests {
         assert_eq!(findings[0].path, "config.txt");
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn staged_scan_covers_a_symlink_replaced_by_a_file() {
+        let dir = tempdir().expect("tempdir");
+        let root = dir.path();
+        git(root, &["init", "-q"]);
+        let path = root.join("config.txt");
+        std::os::unix::fs::symlink("elsewhere", &path).expect("symlink");
+        git(root, &["add", "config.txt"]);
+        git(
+            root,
+            &[
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "-qm",
+                "initial",
+            ],
+        );
+        fs::remove_file(&path).expect("remove symlink");
+        fs::write(&path, "secret_ABC123\n").expect("write file");
+        git(root, &["add", "config.txt"]);
+
+        let filter = Filter::from_config(None, Vec::new()).expect("filter");
+        let detector =
+            Detector::new(vec![base_rule(r"(secret_[A-Z0-9]{6})")], filter).expect("detector");
+        assert_eq!(detector.scan_staged_files(root).expect("scan").len(), 1);
+    }
+
     #[test]
     fn staged_scan_ignores_unstaged_worktree_content() {
         let dir = tempdir().expect("tempdir");

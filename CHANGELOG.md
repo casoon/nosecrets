@@ -21,6 +21,7 @@ All notable changes to this project are documented in this file. The format foll
 - **Rules:** Azure storage keys inside a connection string are detected.
 - **Rules:** Google, GitLab, Replicate, Heroku and Square tokens that end in `-` are detected, as are Cloudflare tokens under names such as `cf-api-token`; a database password that merely contains the letters `test` is no longer taken for a placeholder.
 - **Scanning:** UTF-16 files with a byte order mark, as Windows tools write them, are scanned instead of being skipped as binary.
+- **Scanning:** `--staged` covers a file that replaces a symbolic link.
 
 
 ## [0.5.3] - 2026-12-16

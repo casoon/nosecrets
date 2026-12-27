@@ -1,0 +1,2 @@
+#!/bin/sh
+nosecrets scan --staged

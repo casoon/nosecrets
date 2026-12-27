@@ -1,0 +1,5 @@
+repos:
+  - repo: https://github.com/casoon/nosecrets
+    rev: v0.5.3
+    hooks:
+      - id: nosecrets-system

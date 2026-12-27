@@ -5,5 +5,5 @@ metadata:
   name: deploy
 type: Opaque
 data:
-  github: Z2hwX1Iya1Q5eExtNFF2N0JuM1pjOFdkNUhmMUpnNllzMEFhUGVYcQ==
+  github: Z2hwX1Iya1Q5eExtNFF2N0JuM1pjOFdkNUhmMUpnNllzMDJqM01ESw==
 

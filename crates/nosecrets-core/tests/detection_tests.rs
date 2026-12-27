@@ -76,13 +76,36 @@ fn detects_aws_access_key_real() {
 #[test]
 fn detects_github_pat_classic() {
     let detector = create_detector();
-    let content = r#"GITHUB_TOKEN = "ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx00""#;
-    let rule_ids = scan_content(&detector, content);
+    let content = format!("GITHUB_TOKEN = \"{}\"", fake_github_token());
+    let rule_ids = scan_content(&detector, &content);
     assert!(
         rule_ids.contains(&"github-pat".to_string()),
         "expected github-pat, got {:?}",
         rule_ids
     );
+}
+
+#[test]
+fn github_tokens_need_a_valid_checksum() {
+    // The suffixes were computed with Python's zlib, not with the code under test.
+    for (rule_id, prefix, body, suffix) in [
+        (
+            "github-pat",
+            "ghp_",
+            "1234567890abcdefghijklmnopqrst",
+            "0Aa0ZU",
+        ),
+        (
+            "github-oauth",
+            "gho_",
+            "1234567890abcdefghijklmnopqrst",
+            "0Aa0ZU",
+        ),
+    ] {
+        assert_rule_detects(rule_id, &format!("{prefix}{body}{suffix}"));
+        let altered = body.replacen('1', "2", 1);
+        assert_rule_ignores(rule_id, &format!("{prefix}{altered}{suffix}"));
+    }
 }
 
 #[test]
@@ -295,7 +318,7 @@ fn every_builtin_rule_has_a_detection_fixture() {
             "cloudflare-origin-ca-key",
             format!("v1.0-{}-{}", "a1".repeat(12), "b2".repeat(73)),
         ),
-        ("github-oauth", format!("gho_{}", "a1".repeat(18))),
+        ("github-oauth", format!("gho_{}3PacQp", "a1".repeat(15))),
         ("github-app", format!("ghu_{}", "b2".repeat(18))),
         ("gitlab-pat", format!("glpat-{}", "a1".repeat(10))),
         ("pypi-token", format!("pypi-{}", "a1".repeat(25))),
@@ -965,7 +988,7 @@ fn b64(text: &str) -> String {
 }
 
 fn fake_github_token() -> String {
-    ["ghp", "_", "aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1fG3hJ5"].concat()
+    ["ghp", "_", "aB3dE5gH7jK9mN1pQ3sT5vX7zA9cD1", "2smxdQ"].concat()
 }
 
 fn scan_findings(detector: &Detector, name: &str, content: &str) -> Vec<Finding> {

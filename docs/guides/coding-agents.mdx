@@ -44,6 +44,8 @@ Which repository that is follows the command:
 - `git commit -a`, `-am` and `--all` additionally scan the working-tree version of tracked
   files with unstaged changes, because the commit stages them.
 - `git add ... && git commit` additionally scans the unstaged changes and the untracked files that are not ignored by Git, because the `git add` has not run yet when the hook is called. This covers more files than a narrow `git add <path>` would stage.
+- `git add -f <path> && git commit` additionally scans the files below `<path>` that Git ignores.
+- `git commit <path>` additionally scans the working-tree version of the changed files below `<path>`, because the commit takes that version.
 
 ## When it blocks
 
@@ -73,10 +75,10 @@ hook cannot run, so keep `nosecrets scan --staged` as a pre-commit hook for your
 ## Limits
 
 - The command is split into words on `&&`, `||`, `;`, `|`, `&` and line breaks. Text in quotes
-  is one word, so `echo "git commit"` is not a commit. This is a lexical check, not a shell
-  parser.
+  is one word, so `echo "git commit"` is not a commit. Shell keywords (`then`, `do`, `{`, `!`) and
+  the wrappers `command`, `exec`, `env`, `nohup`, `sudo` and `time` before `git` are skipped. This is a
+  lexical check, not a shell parser.
 - Commits that are not spelled out in the command are not seen: `bash -c 'git commit'`,
   `$(...)`, scripts, aliases, shell functions and `git commit` run by another tool.
-- `cd` with `~`, variables or `-` is not resolved. `git commit <path>` (commit only those files) is checked like a plain `git commit`.
-- Only the `Bash` tool is checked, not file writes or other tools.
+- `cd` with `~`, variables or `-` is not resolved.- Only the `Bash` tool is checked, not file writes or other tools.
 - The settings snippet is documented from the [Claude Code hooks reference](https://code.claude.com/docs/en/hooks).

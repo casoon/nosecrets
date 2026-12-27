@@ -357,6 +357,62 @@ fn hook_scans_unstaged_changes_for_commit_all() {
 }
 
 #[test]
+fn hook_scans_the_paths_given_to_commit() {
+    let dir = git_repo();
+    let clean = "token = \"none\"\n";
+    for name in ["config.py", "other.py"] {
+        fs::write(dir.path().join(name), clean).expect("write");
+    }
+    git(dir.path(), &["add", "."]);
+    git(
+        dir.path(),
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.com",
+            "commit",
+            "-qm",
+            "init",
+        ],
+    );
+    fs::write(
+        dir.path().join("config.py"),
+        format!("token = \"{}\"\n", fake_token()),
+    )
+    .expect("write");
+
+    for command in [
+        "git commit -m x config.py",
+        "git commit -m x -- config.py",
+        "git commit -m x \"$FILE\" /outside",
+    ] {
+        assert_blocked(&hook(dir.path(), &bash_input(dir.path(), command)));
+    }
+    let output = hook(
+        dir.path(),
+        &bash_input(dir.path(), "git commit -m x other.py"),
+    );
+    assert_eq!(output.status.code(), Some(EXIT_OK), "{}", stderr(&output));
+}
+
+#[test]
+fn hook_scans_ignored_files_only_when_they_are_added_by_force() {
+    let dir = git_repo();
+    fs::write(dir.path().join(".gitignore"), ".env\n").expect("write");
+    fs::write(dir.path().join(".env"), format!("TOKEN={}\n", fake_token())).expect("write");
+    let forced = "git add -f .env && git commit -m x";
+    assert_blocked(&hook(dir.path(), &bash_input(dir.path(), forced)));
+    for command in [
+        "git add . && git commit -m x",
+        "git add -f .gitignore && git commit -m x",
+    ] {
+        let output = hook(dir.path(), &bash_input(dir.path(), command));
+        assert_eq!(output.status.code(), Some(EXIT_OK), "{}", stderr(&output));
+    }
+}
+
+#[test]
 fn hook_scans_files_added_earlier_in_the_chain() {
     let dir = git_repo();
     fs::write(

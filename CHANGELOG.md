@@ -15,6 +15,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- **Agents:** `nosecrets hook claude-code` also checks `git commit <path>`, ignored files staged with `git add -f`, and commits behind shell keywords or wrappers such as `then`, `env` and `command`. Details: [Coding agents](https://casoon.github.io/nosecrets/docs/guides/coding-agents/).
 - **Entropy:** a stray quote, such as the apostrophe in `don't`, or an empty string no longer hides tokens in the lines after it, and an unclosed quote no longer makes the scan of a long line slow.
 - **Rules:** encrypted PEM keys and PGP private key blocks are detected.
 - **Rules:** passwords are found without quotes (`.env`, YAML, properties files) and under quoted keys (JSON), API keys and secrets under quoted keys. Unquoted values and values of quoted keys need a digit, so references, labels and translations are not reported.

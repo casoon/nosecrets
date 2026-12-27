@@ -19,6 +19,7 @@ All notable changes to this project are documented in this file. The format foll
 - **CLI:** `nosecrets scan <path>` resolves the path from the current directory. In a subdirectory it used the repository root before, and so scanned another folder or failed.
 - **CLI:** entries in `.nosecretsignore` work for file names with glob characters such as `[slug].astro`, a new entry always starts on its own line, and `nosecrets ignore` rejects text that is not a fingerprint.
 - **CLI:** `scan --interactive` asks on standard error, so `--format json` and `--format sarif` print valid output.
+- **Docs:** the command for another install directory sets `NOSECRETS_INSTALL_DIR` for the installer; before, only `curl` saw it.
 - **Entropy:** a stray quote, such as the apostrophe in `don't`, or an empty string no longer hides tokens in the lines after it, and an unclosed quote no longer makes the scan of a long line slow.
 - **npm:** the wrapper exits with an error when the binary is terminated by a signal, for example after a crash; it reported success before.
 - **Rules:** encrypted PEM keys and PGP private key blocks are detected.

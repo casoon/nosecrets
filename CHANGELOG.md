@@ -15,6 +15,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- **Entropy:** a stray quote, such as the apostrophe in `don't`, or an empty string no longer hides tokens in the lines after it, and an unclosed quote no longer makes the scan of a long line slow.
 - **Rules:** encrypted PEM keys and PGP private key blocks are detected.
 - **Rules:** passwords are found without quotes (`.env`, YAML, properties files) and under quoted keys (JSON), API keys and secrets under quoted keys. Unquoted values and values of quoted keys need a digit, so references, labels and translations are not reported.
 - **Rules:** Azure storage keys inside a connection string are detected.

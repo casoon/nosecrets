@@ -159,29 +159,27 @@ fn extract_quoted_strings(
         let bytes = text.as_bytes();
         let mut i = 0;
         while i < bytes.len() {
-            if bytes[i] == quote as u8 {
-                let start = i + 1;
-                let mut end = start;
-                // Walk to closing quote, respecting backslash escapes
-                while end < bytes.len() {
-                    if bytes[end] == b'\\' && end + 1 < bytes.len() {
-                        end += 2;
-                        continue;
-                    }
-                    if bytes[end] == quote as u8 {
-                        break;
-                    }
-                    end += 1;
-                }
-                if end < bytes.len() && end > start {
-                    let inner = &text[start..end];
-                    // Split on delimiters and check sub-tokens
-                    add_subtokens(inner, start, min_length, text, candidates, seen);
-                    i = end + 1;
-                    continue;
-                }
+            if bytes[i] != quote as u8 {
+                i += 1;
+                continue;
             }
-            i += 1;
+            let start = i + 1;
+            let mut end = start;
+            // Walk to the closing quote on the same line, respecting backslash escapes. A stray
+            // quote, such as an apostrophe in a comment, must not pair with one on a later line.
+            while end < bytes.len() && bytes[end] != quote as u8 && bytes[end] != b'\n' {
+                let escapes =
+                    bytes[end] == b'\\' && bytes.get(end + 1).is_some_and(|next| *next != b'\n');
+                end += if escapes { 2 } else { 1 };
+            }
+            if bytes.get(end) != Some(&(quote as u8)) {
+                // Not closed: the rest of the line holds only escaped quotes.
+                i = end;
+                continue;
+            }
+            // Split on delimiters and check sub-tokens
+            add_subtokens(&text[start..end], start, min_length, text, candidates, seen);
+            i = end + 1;
         }
     }
 }
@@ -826,6 +824,22 @@ URL="https://example.com/api/v1"
 
     fn flagged(content: &str) -> bool {
         !detect_entropy(content, &EntropyConfig::default(), &[]).is_empty()
+    }
+
+    #[test]
+    fn test_stray_quote_does_not_hide_later_tokens() {
+        for before in [
+            "# don't do this\n",
+            "a = ''\n",
+            "# it's\n\n",
+            "path = 'C:\\\n",
+        ] {
+            let content = format!("{before}auth_token = '{SYNTHETIC}'\n");
+            assert!(flagged(&content), "{content}");
+        }
+        assert!(flagged(&format!(
+            "# 5\" pipe\nauth_token = \"{SYNTHETIC}\"\n"
+        )));
     }
 
     #[test]

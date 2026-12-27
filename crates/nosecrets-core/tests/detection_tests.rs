@@ -1253,3 +1253,21 @@ fn detects_generic_keys_in_json() {
         );
     }
 }
+
+#[test]
+fn detects_azure_key_in_connection_string() {
+    let detector = create_detector();
+    let key = format!("{}==", "Ab1/".repeat(21) + "Ab");
+    let connection = format!("DefaultEndpointsProtocol=https;AccountName=acme;AccountKey={key}");
+    for content in [
+        format!("STORAGE={connection};EndpointSuffix=core.windows.net\n"),
+        format!("STORAGE=\"{connection};EndpointSuffix=core.windows.net\"\n"),
+        format!("STORAGE={connection}"),
+    ] {
+        assert_eq!(
+            scan_named(&detector, "app.env", &content),
+            ["azure-storage-key"],
+            "{content}"
+        );
+    }
+}

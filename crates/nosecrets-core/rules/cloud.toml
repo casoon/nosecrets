@@ -45,7 +45,7 @@ length = 39
 id = "azure-storage-key"
 name = "Azure Storage Account Key"
 severity = "critical"
-pattern = '''(?i)(?:account.?key|storage.?key).{0,20}['\"\s=:]([A-Za-z0-9/+=]{88})['\"\s]'''
+pattern = '''(?i)(?:account.?key|storage.?key).{0,20}['\"\s=:]([A-Za-z0-9/+=]{88})(?:['\"\s;]|$)'''
 keywords = ["account", "storage", "key", "azure"]
 capture = 1
 

@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -184,10 +185,9 @@ impl Detector {
 
     fn scan_content(&self, root: &Path, path: &Path, content: &[u8]) -> Result<Vec<Finding>> {
         let rel_path = path.strip_prefix(root).unwrap_or(path);
-        if content.contains(&0) {
+        let Some(text) = decode_text(content) else {
             return Ok(Vec::new());
-        }
-        let text = String::from_utf8_lossy(content);
+        };
         let line_starts = build_line_starts(&text);
         let mut hits = Vec::new();
 
@@ -734,6 +734,22 @@ fn decode_base64(token: &[u8]) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
+/// Returns the content as text, or `None` for binary data. UTF-16 is recognised by its byte order
+/// mark, which Windows tools write.
+fn decode_text(content: &[u8]) -> Option<Cow<'_, str>> {
+    let utf16 = |unit: fn([u8; 2]) -> u16| {
+        let pairs = content[2..].as_chunks::<2>().0;
+        let units: Vec<u16> = pairs.iter().map(|pair| unit(*pair)).collect();
+        Cow::Owned(String::from_utf16_lossy(&units))
+    };
+    let text = match content {
+        [0xFF, 0xFE, ..] => utf16(u16::from_le_bytes),
+        [0xFE, 0xFF, ..] => utf16(u16::from_be_bytes),
+        _ => String::from_utf8_lossy(content),
+    };
+    (!text.contains('\0')).then_some(text)
+}
+
 fn build_line_starts(text: &str) -> Vec<usize> {
     let mut starts = vec![0];
     for (idx, byte) in text.as_bytes().iter().enumerate() {
@@ -824,6 +840,32 @@ mod tests {
         assert_eq!(finding.path, "src/config.txt");
         assert_eq!(finding.line, 1);
         assert_eq!(finding.column, expected_col);
+    }
+
+    #[test]
+    fn utf16_files_are_scanned_and_binary_files_are_not() {
+        let units: Vec<u16> = "a\nkey secret_ABC123\n".encode_utf16().collect();
+        let little: Vec<u8> = units.iter().flat_map(|unit| unit.to_le_bytes()).collect();
+        let big: Vec<u8> = units.iter().flat_map(|unit| unit.to_be_bytes()).collect();
+        let filter = Filter::from_config(None, Vec::new()).expect("filter");
+        let detector =
+            Detector::new(vec![base_rule(r"(secret_[A-Z0-9]{6})")], filter).expect("detector");
+        let scan = |content: &[u8]| {
+            detector
+                .scan_content(Path::new("/r"), Path::new("/r/a.ps1"), content)
+                .expect("scan")
+        };
+        for content in [
+            [&[0xFF, 0xFE], &little[..]].concat(),
+            [&[0xFE, 0xFF], &big[..]].concat(),
+        ] {
+            let findings = scan(&content);
+            assert_eq!(findings.len(), 1);
+            assert_eq!((findings[0].line, findings[0].column), (2, 5));
+        }
+        assert!(scan(b"secret_ABC123\0").is_empty());
+        // UTF-32 starts with the same two bytes as UTF-16.
+        assert!(scan(b"\xFF\xFE\0\0s\0\0\0").is_empty());
     }
 
     #[test]

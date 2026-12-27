@@ -1163,3 +1163,93 @@ fn private_key_header_does_not_hide_a_secret_after_it() {
     let rule_ids = scan_named(&create_detector(), "notes.txt", &content);
     assert_eq!(rule_ids, ["private-key", "github-pat"]);
 }
+
+// ============================================================================
+// Passwords and generic keys in configuration formats
+// ============================================================================
+
+#[test]
+fn detects_passwords_in_env_yaml_and_json() {
+    let detector = create_detector();
+    for content in [
+        "DB_PASSWORD=Hunter2-abcd\n",
+        "DB_PASSWORD=Hunter2-abcd",
+        "DB_PASSWORD=Hunter2-abcd\r\n",
+        "DB_PASSWORD=Hunter2-abcd # production\n",
+        "export DB_PASSWORD=Hunter2-abcd\n",
+        "spring.datasource.password=Hunter2-abcd\n",
+        "db:\n  password: Hunter2-abcd\n",
+        "db:\n  password: 'Hunter2-abcd'\n",
+        "{\"password\": \"Hunter2-abcd\"}\n",
+        "{'password': 'Hunter2-abcd'}\n",
+        "password = \"Hunter2-abcd\"\n",
+        "password = \"correct horse battery\"\n",
+    ] {
+        let findings = scan_findings(&detector, "config", content);
+        let rule_ids: Vec<&str> = findings.iter().map(|f| f.rule_id.as_str()).collect();
+        assert_eq!(rule_ids, ["password-assignment"], "{content}");
+    }
+    // The value is the same however it is written.
+    let fingerprint = |content: &str| {
+        scan_findings(&detector, "config", content)[0]
+            .fingerprint
+            .clone()
+    };
+    assert_eq!(
+        fingerprint("password: Hunter2-abcd # x\r\n"),
+        fingerprint("{\"password\": \"Hunter2-abcd\"}")
+    );
+}
+
+#[test]
+fn password_rule_skips_code_references_and_labels() {
+    let detector = create_detector();
+    for content in [
+        "password: string;",
+        "password = get_password_v2()",
+        "password = settings.database.pass1",
+        "password: req.body.pass1,",
+        "password = user?.pass1",
+        "password=${DB_PASS_1}",
+        "password: ${{ secrets.DB_PASS_1 }}",
+        "password: {{ vault_db_pass1 }}",
+        "password: <your-pass-1>",
+        "PWD=/srv/app1/current",
+        "password: at least 8 characters",
+        "password:\n  secretKeyRef1:\n",
+        "{\"password\": \"Passwort eingeben (min. 8)\"}",
+        "{\"password\": \"Kennwort\"}",
+        "password: ENC[AES256_GCM,data:abc1]",
+        "{\"password\": \"ENC[AES256_GCM,data:abc1,iv:abc1]\"}",
+        "password: supersecretvalue",
+    ] {
+        let rule_ids = scan_named(&detector, "config", content);
+        assert!(
+            !rule_ids.contains(&"password-assignment".to_string()),
+            "{content}: {rule_ids:?}"
+        );
+    }
+}
+
+#[test]
+fn detects_generic_keys_in_json() {
+    let detector = create_detector();
+    let value = "0a1b2c3d4e5f60718293a4b5c6d7e8f9";
+    for (key, rule_id) in [
+        ("api_key", "generic-api-key"),
+        ("apiKey", "generic-api-key"),
+        ("client_secret", "generic-secret"),
+    ] {
+        let content = format!("{{\"{key}\": \"{value}\"}}");
+        assert_eq!(scan_named(&detector, "c.json", &content), [rule_id]);
+    }
+    for content in [
+        "{\"secret\": \"my-app-tls-certificate\"}",
+        "{\"apiKey\": \"settings-integrations-api-key-label\"}",
+    ] {
+        assert!(
+            scan_named(&detector, "c.json", content).is_empty(),
+            "{content}"
+        );
+    }
+}

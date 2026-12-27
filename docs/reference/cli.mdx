@@ -89,7 +89,8 @@ nosecrets ignore [--path <PATH>] [--file <FILE>] <FINGERPRINT>
 ```
 
 Without `--file`, the command appends to `.nosecretsignore` in the repository root. `--path`
-restricts the fingerprint to a path glob.
+restricts the fingerprint to a path glob. The path of an existing file is taken literally, so names
+such as `[slug].astro` need no escaping. Text that is not a fingerprint is an error.
 
 ## Hook command
 

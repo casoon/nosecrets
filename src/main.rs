@@ -8,8 +8,8 @@ use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
 
 use nosecrets_core::{
-    discover_repo_root, load_builtin_rules, load_ignore_file, normalize_path, parse_rules, Config,
-    Detector, Filter, Finding, Report,
+    discover_repo_root, escape_glob, load_builtin_rules, load_ignore_file, normalize_path,
+    parse_rules, Config, Detector, Filter, Finding, Report,
 };
 
 #[derive(Parser, Debug)]
@@ -204,8 +204,22 @@ fn run_ignore(args: IgnoreArgs) -> Result<()> {
     let cwd = std::env::current_dir().context("failed to read current dir")?;
     let root = discover_repo_root(&cwd)?.unwrap_or(cwd);
     let ignore_path = args.file.unwrap_or_else(|| root.join(".nosecretsignore"));
+    // The fingerprint may already carry a glob, as in `nsi_…:src/**`.
+    let fingerprint = args.fingerprint.split(':').next().unwrap_or_default();
+    if !is_fingerprint(fingerprint) {
+        return Err(anyhow::anyhow!(
+            "{fingerprint:?} is not a fingerprint: expected nsi_ and twelve hex digits, as shown in the scan output"
+        ));
+    }
     let entry = if let Some(path) = args.path {
-        format!("{}:{}", args.fingerprint, normalize_path(&path))
+        let glob = normalize_path(&path);
+        // The path of an existing file means that file, even if its name reads as a glob.
+        let glob = if root.join(&path).is_file() {
+            escape_glob(&glob)
+        } else {
+            glob
+        };
+        format!("{}:{glob}", args.fingerprint)
     } else {
         args.fingerprint
     };
@@ -232,7 +246,7 @@ fn interactive_filter(root: &Path, findings: Vec<Finding>) -> Result<Vec<Finding
         io::stdin().read_line(&mut input)?;
         let answer = input.trim().to_lowercase();
         if answer == "y" || answer == "yes" {
-            let entry = format!("{}:{}", finding.fingerprint, finding.path);
+            let entry = format!("{}:{}", finding.fingerprint, escape_glob(&finding.path));
             append_ignore(&ignore_path, &entry)?;
         } else {
             remaining.push(finding);
@@ -241,12 +255,23 @@ fn interactive_filter(root: &Path, findings: Vec<Finding>) -> Result<Vec<Finding
     Ok(remaining)
 }
 
+fn is_fingerprint(value: &str) -> bool {
+    value.strip_prefix("nsi_").is_some_and(|hash| {
+        hash.len() == 12 && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    })
+}
+
 fn append_ignore(path: &Path, entry: &str) -> Result<()> {
+    // Without a final line break the new entry would become part of the last one.
+    let separator = match fs::read(path) {
+        Ok(content) if content.last().is_some_and(|byte| *byte != b'\n') => "\n",
+        _ => "",
+    };
     let mut file = OpenOptions::new()
         .create(true)
         .append(true)
         .open(path)
         .with_context(|| format!("failed to open {}", path.display()))?;
-    writeln!(file, "{}", entry)?;
+    writeln!(file, "{separator}{entry}")?;
     Ok(())
 }

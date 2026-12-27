@@ -300,6 +300,12 @@ impl Filter {
     }
 }
 
+/// Escapes glob characters, so that an ignore entry matches exactly this path. Needed for names
+/// such as `[slug].astro`.
+pub fn escape_glob(path: &str) -> String {
+    globset::escape(path)
+}
+
 pub fn normalize_path(path: &Path) -> String {
     let raw = path.to_string_lossy().replace('\\', "/");
     raw.trim_start_matches("./").to_string()

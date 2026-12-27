@@ -146,6 +146,80 @@ fn paths_are_relative_to_the_current_directory() {
     assert_eq!(clean.status.code(), Some(EXIT_OK));
 }
 
+/// Runs a scan with `--interactive` and answers the first question with `answer`.
+fn interactive_scan(dir: &Path, answer: &str, args: &[&str]) -> Output {
+    use std::io::Write;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_nosecrets"))
+        .args(["scan", "--interactive"])
+        .args(args)
+        .current_dir(dir)
+        .env(
+            "GIT_CEILING_DIRECTORIES",
+            dir.parent().expect("temp dir has a parent"),
+        )
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawn nosecrets");
+    child
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(format!("{answer}\n").as_bytes())
+        .expect("write stdin");
+    child.wait_with_output().expect("wait")
+}
+
+#[test]
+fn ignored_file_names_may_contain_glob_characters() {
+    for name in ["[slug].astro", "[user-id].astro", "[[...rest]].tsx"] {
+        let write_page = || {
+            let dir = tempdir().expect("tempdir");
+            fs::write(dir.path().join(name), format!("{}\n", fake_token())).expect("write");
+            dir
+        };
+        let interactive = write_page();
+        let output = interactive_scan(interactive.path(), "y", &["."]);
+        assert_eq!(output.status.code(), Some(EXIT_OK), "{name}");
+
+        let by_path = write_page();
+        let json = nosecrets(by_path.path(), &["scan", "--format", "json", "."]);
+        let findings: serde_json::Value = serde_json::from_slice(&json.stdout).expect("json");
+        let fingerprint = findings[0]["fingerprint"].as_str().expect("fingerprint");
+        nosecrets(by_path.path(), &["ignore", fingerprint, "--path", name]);
+
+        for dir in [interactive, by_path] {
+            let output = nosecrets(dir.path(), &["scan", "."]);
+            assert_eq!(
+                output.status.code(),
+                Some(EXIT_OK),
+                "{name}: {}",
+                stderr(&output)
+            );
+        }
+    }
+}
+
+#[test]
+fn ignore_appends_a_separate_line_and_rejects_other_text() {
+    let dir = tempdir().expect("tempdir");
+    let path = dir.path().join(".nosecretsignore");
+    fs::write(&path, "nsi_aaaaaaaaaaaa").expect("write");
+    for entry in ["nsi_bbbbbbbbbbbb", "nsi_cccccccccccc:src/**"] {
+        let output = nosecrets(dir.path(), &["ignore", entry]);
+        assert_eq!(output.status.code(), Some(EXIT_OK));
+    }
+    let expected = "nsi_aaaaaaaaaaaa\nnsi_bbbbbbbbbbbb\nnsi_cccccccccccc:src/**\n";
+    assert_eq!(fs::read_to_string(&path).expect("read"), expected);
+
+    for text in ["garbage", "nsi_123", "nsi_BBBBBBBBBBBB"] {
+        let output = nosecrets(dir.path(), &["ignore", text]);
+        assert_eq!(output.status.code(), Some(EXIT_ERROR), "{text}");
+    }
+    assert_eq!(fs::read_to_string(&path).expect("read"), expected);
+}
+
 #[test]
 fn invalid_config_is_an_error_even_with_dry_run() {
     let dir = dir_with_finding();

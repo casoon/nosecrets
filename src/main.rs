@@ -2,7 +2,7 @@ mod hook;
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
@@ -108,7 +108,7 @@ fn main() {
 fn run_scan(args: ScanArgs) -> Result<i32> {
     let cwd = std::env::current_dir().context("failed to read current dir")?;
     let repo_root = discover_repo_root(&cwd)?;
-    let root = repo_root.clone().unwrap_or(cwd);
+    let root = repo_root.clone().unwrap_or_else(|| cwd.clone());
 
     let detector = build_detector(&root, &args.rule_files)?;
 
@@ -124,7 +124,9 @@ fn run_scan(args: ScanArgs) -> Result<i32> {
             detector.scan_tracked_files(&repo_root)?
         }
     } else {
-        let files = detector.collect_files(&root, &args.paths)?;
+        let base = below_root(&root, &cwd);
+        let paths: Vec<PathBuf> = args.paths.iter().map(|path| resolve(&base, path)).collect();
+        let files = detector.collect_files(&root, &paths)?;
         detector.scan_files(&root, &files)?
     };
     let findings = if args.interactive {
@@ -144,6 +146,32 @@ fn run_scan(args: ScanArgs) -> Result<i32> {
         eprintln!("skipped {skipped} file(s) larger than the configured scan.max_file_size");
     }
     Ok(if args.dry_run { 0 } else { report.exit_code() })
+}
+
+/// Expresses the current directory below `root`, the form in which Git reports the repository
+/// path. The two can differ in spelling, for example through symbolic links or on Windows.
+fn below_root(root: &Path, cwd: &Path) -> PathBuf {
+    if let (Ok(real_root), Ok(real_cwd)) = (fs::canonicalize(root), fs::canonicalize(cwd)) {
+        if let Ok(relative) = real_cwd.strip_prefix(real_root) {
+            return root.join(relative);
+        }
+    }
+    cwd.to_path_buf()
+}
+
+/// Joins `path` to `base` and removes `.` and `..`, so that path filters see a clean path.
+fn resolve(base: &Path, path: &Path) -> PathBuf {
+    let mut resolved = PathBuf::new();
+    for component in base.join(path).components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                resolved.pop();
+            }
+            other => resolved.push(other),
+        }
+    }
+    resolved
 }
 
 fn build_detector(root: &Path, rule_files: &[PathBuf]) -> Result<Detector> {

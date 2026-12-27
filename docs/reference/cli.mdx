@@ -26,6 +26,7 @@ repository. The tracked scan rejects an unmerged index instead of silently choos
 | `--format sarif` | SARIF 2.1.0 log for GitHub code scanning |
 | `--rules <FILE>` | Load an additional TOML rule file; repeat to load more than one |
 
+Scan paths are relative to the current directory; without a path, the whole repository is scanned.
 Relative rule paths resolve from the repository root. Custom rules extend the built-in set.
 
 ## JSON output

@@ -110,6 +110,43 @@ fn missing_path_is_an_error() {
 }
 
 #[test]
+fn paths_are_relative_to_the_current_directory() {
+    let dir = git_repo();
+    let sub = dir.path().join("sub");
+    // `src` also exists at the root, where it is clean.
+    fs::create_dir_all(dir.path().join("src")).expect("create dir");
+    fs::create_dir_all(sub.join("src")).expect("create dir");
+    fs::create_dir_all(sub.join("other")).expect("create dir");
+    fs::write(dir.path().join("src/app.py"), "print(1)\n").expect("write");
+    fs::write(
+        sub.join("src/app.py"),
+        format!("token = \"{}\"\n", fake_token()),
+    )
+    .expect("write");
+
+    for (cwd, path) in [
+        (sub.clone(), "src"),
+        (sub.clone(), "src/app.py"),
+        (sub.clone(), "."),
+        (sub.join("other"), "../src"),
+        (dir.path().to_path_buf(), "sub"),
+    ] {
+        // Not through `nosecrets`, which keeps Git from finding a repository above `cwd`.
+        let output = Command::new(env!("CARGO_BIN_EXE_nosecrets"))
+            .args(["scan", "--format", "json", path])
+            .current_dir(&cwd)
+            .output()
+            .expect("run nosecrets");
+        assert_eq!(output.status.code(), Some(EXIT_FINDINGS), "{path}");
+        let findings: serde_json::Value =
+            serde_json::from_slice(&output.stdout).expect("valid json");
+        assert_eq!(findings[0]["path"], "sub/src/app.py", "{path}");
+    }
+    let clean = nosecrets(dir.path(), &["scan", "src"]);
+    assert_eq!(clean.status.code(), Some(EXIT_OK));
+}
+
+#[test]
 fn invalid_config_is_an_error_even_with_dry_run() {
     let dir = dir_with_finding();
     fs::write(

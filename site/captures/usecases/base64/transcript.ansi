@@ -1,0 +1,4 @@
+[2m$[0m git add secret.yaml
+[2m$[0m nosecrets scan --staged
+secret.yaml:7:11 [[1m[31mCRITICAL[0m] GitHub Personal Access Token (github-pat) [2mnsi_5e31772c2cb9[0m (base64)
+  preview: [2mghp_...PeXq[0m

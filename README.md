@@ -76,6 +76,10 @@ deploy.sh:2:24 [HIGH] Acme service token (acme-service-token) nsi_a7570523585c
 
 ### More
 
+- [A coding agent wants to commit](https://casoon.github.io/nosecrets/showcase/coding-agent/): `nosecrets hook claude-code` blocks the call.
+- [One hook for the whole team](https://casoon.github.io/nosecrets/showcase/git-hooks/): husky, lefthook, pre-commit or prek.
+- [Findings in GitHub code scanning](https://casoon.github.io/nosecrets/showcase/code-scanning/): `--format sarif` in a workflow.
+- [A token behind base64](https://casoon.github.io/nosecrets/showcase/base64/): the values of a Kubernetes `Secret`.
 - [Exceptions on purpose](https://casoon.github.io/nosecrets/showcase/exceptions/): inline `@nsi` marker, ignored paths, allowed values.
 - [A token no rule knows](https://casoon.github.io/nosecrets/showcase/entropy/): the entropy check.
 - [Machine-readable output](https://casoon.github.io/nosecrets/showcase/json/): `--format json`.

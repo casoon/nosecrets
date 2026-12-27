@@ -1,0 +1,3 @@
+nosecrets scan --tracked --dry-run --format sarif > nosecrets.sarif
+echo $?
+jq -c '.runs[0].results[] | {level, ruleId, location: .locations[0].physicalLocation}' nosecrets.sarif

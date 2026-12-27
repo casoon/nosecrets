@@ -11,6 +11,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- **CLI:** `nosecrets scan --staged` starts faster: built-in rules are compiled only when their keyword occurs, and Git lists the staged files while the scan is prepared. Measurements: [Performance](https://casoon.github.io/nosecrets/docs/reference/performance/).
 - **Pages:** the project site uses the current shared theme (0.30.4).
 
 ### Fixed

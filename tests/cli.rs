@@ -280,6 +280,42 @@ fn git_repo() -> TempDir {
     dir
 }
 
+#[test]
+fn staged_scan_covers_the_whole_repository_from_a_subdirectory() {
+    let repo = git_repo();
+    // Makes `git diff` leave out everything outside the current directory.
+    git(repo.path(), &["config", "diff.relative", "true"]);
+    fs::create_dir(repo.path().join("sub")).expect("mkdir");
+    fs::write(repo.path().join("config.py"), fake_token()).expect("write");
+    git(repo.path(), &["add", "-A"]);
+
+    let output = Command::new(env!("CARGO_BIN_EXE_nosecrets"))
+        .args(["scan", "--staged"])
+        .current_dir(repo.path().join("sub"))
+        .output()
+        .expect("run nosecrets");
+    assert_eq!(output.status.code(), Some(EXIT_FINDINGS));
+    assert!(
+        stdout(&output).contains("config.py:1:1"),
+        "{}",
+        stdout(&output)
+    );
+}
+
+#[test]
+fn broken_custom_rule_is_an_error_even_if_its_keyword_never_occurs() {
+    let dir = tempdir().expect("tempdir");
+    fs::write(
+        dir.path().join("rules.toml"),
+        "[[rule]]\nid = \"broken\"\nname = \"Broken\"\nseverity = \"high\"\n\
+         pattern = \"(unclosed\"\nkeywords = [\"neverthere\"]\n",
+    )
+    .expect("write");
+    let output = nosecrets(dir.path(), &["scan", "--rules", "rules.toml", "."]);
+    assert_eq!(output.status.code(), Some(EXIT_ERROR));
+    assert!(stderr(&output).contains("broken"), "{}", stderr(&output));
+}
+
 fn hook(dir: &Path, input: &str) -> Output {
     use std::io::Write;
     let mut child = Command::new(env!("CARGO_BIN_EXE_nosecrets"))

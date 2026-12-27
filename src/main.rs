@@ -3,12 +3,13 @@ mod hook;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
+use std::thread;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
 
 use nosecrets_core::{
-    discover_repo_root, escape_glob, load_builtin_rules, load_ignore_file, normalize_path,
+    discover_repo_root, escape_glob, list_staged_files, load_ignore_file, normalize_path,
     parse_rules, Config, Detector, Filter, Finding, Report,
 };
 
@@ -107,6 +108,12 @@ fn main() {
 
 fn run_scan(args: ScanArgs) -> Result<i32> {
     let cwd = std::env::current_dir().context("failed to read current dir")?;
+    // Listing the staged files needs neither the repository root nor the detector, so Git does it
+    // while both are prepared.
+    let staged_files = args.staged.then(|| {
+        let cwd = cwd.clone();
+        thread::spawn(move || list_staged_files(&cwd))
+    });
     let repo_root = discover_repo_root(&cwd)?;
     let root = repo_root.clone().unwrap_or_else(|| cwd.clone());
 
@@ -118,10 +125,12 @@ fn run_scan(args: ScanArgs) -> Result<i32> {
                 "--staged and --tracked require a git repository"
             ));
         };
-        if args.staged {
-            detector.scan_staged_files(&repo_root)?
-        } else {
-            detector.scan_tracked_files(&repo_root)?
+        match staged_files {
+            Some(listing) => {
+                let files = listing.join().expect("listing thread does not panic")?;
+                detector.scan_staged(&repo_root, files)?
+            }
+            None => detector.scan_tracked_files(&repo_root)?,
         }
     } else {
         let base = below_root(&root, &cwd);
@@ -186,7 +195,7 @@ fn build_detector(root: &Path, rule_files: &[PathBuf]) -> Result<Detector> {
         .unwrap_or_default();
     let ignore_entries = load_ignore_file(&root.join(".nosecretsignore"))?;
     let filter = Filter::from_config(config, ignore_entries)?;
-    let mut rules = load_builtin_rules()?;
+    let mut extra_rules = Vec::new();
     for rule_file in rule_files {
         let path = if rule_file.is_absolute() {
             rule_file.clone()
@@ -195,9 +204,12 @@ fn build_detector(root: &Path, rule_files: &[PathBuf]) -> Result<Detector> {
         };
         let content = fs::read_to_string(&path)
             .with_context(|| format!("failed to read rules from {}", path.display()))?;
-        rules.extend(parse_rules(&content, &path.display().to_string())?);
+        extra_rules.extend(parse_rules(&content, &path.display().to_string())?);
     }
-    Ok(Detector::with_entropy(rules, filter, entropy_config)?.with_decode(decode_config))
+    Ok(
+        Detector::with_builtin_rules(extra_rules, filter, entropy_config)?
+            .with_decode(decode_config),
+    )
 }
 
 fn run_ignore(args: IgnoreArgs) -> Result<()> {

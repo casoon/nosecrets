@@ -34,10 +34,17 @@ pub(crate) struct GitBlob {
     pub(crate) content: Vec<u8>,
 }
 
-pub(crate) fn list_staged_blobs(repo_root: &Path) -> Result<Vec<GitBlob>> {
+/// The staged files of a repository, listed but not yet read.
+pub struct StagedFiles(pub(crate) Vec<GitBlob>);
+
+/// Lists the staged files of the repository that contains `dir`. The paths are relative to the
+/// repository root, so the root does not have to be known yet.
+pub fn list_staged_files(dir: &Path) -> Result<StagedFiles> {
     let output = run_git(
-        repo_root,
+        dir,
         &[
+            "-c",
+            "diff.relative=false",
             "diff",
             "--cached",
             "--raw",
@@ -88,7 +95,7 @@ pub(crate) fn list_staged_blobs(repo_root: &Path) -> Result<Vec<GitBlob>> {
         });
     }
 
-    Ok(blobs)
+    Ok(StagedFiles(blobs))
 }
 
 pub(crate) fn list_tracked_blobs(repo_root: &Path) -> Result<Vec<GitBlob>> {

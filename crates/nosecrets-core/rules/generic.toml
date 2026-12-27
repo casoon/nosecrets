@@ -4,7 +4,9 @@
 id = "private-key"
 name = "Private Key (PEM)"
 severity = "critical"
-pattern = '''(-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----)'''
+# The key body belongs to the captured value, so that every key has its own fingerprint. Lines
+# may be joined by whitespace, by escaped line breaks or by string concatenation.
+pattern = '''(-----BEGIN (?:(?:RSA|EC|DSA|OPENSSH|ENCRYPTED|PGP) )?PRIVATE KEY(?: BLOCK)?-----(?:(?:[\s"'+,]|\\+[nr])*(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset): [^\r\n\\"']*)*(?:(?:[\s"'+,]|\\+[nr])*[A-Za-z0-9+/]{48,}={0,2})*)'''
 keywords = ["BEGIN", "PRIVATE", "KEY"]
 capture = 1
 

@@ -1109,3 +1109,57 @@ fn inline_ignore_applies_to_base64_findings() {
     let findings = scan_findings(&detector, "secret.yaml", &content);
     assert!(findings.is_empty(), "got {findings:?}");
 }
+
+// ============================================================================
+// Private keys
+// ============================================================================
+
+fn pem(label: &str, headers: &str, body: &str) -> String {
+    format!("-----BEGIN {label}-----\n{headers}{body}\n-----END {label}-----\n")
+}
+
+fn private_key_fingerprint(content: &str) -> String {
+    let findings = scan_findings(&create_detector(), "key.txt", content);
+    let keys: Vec<&Finding> = findings
+        .iter()
+        .filter(|finding| finding.rule_id == "private-key")
+        .collect();
+    assert_eq!(keys.len(), 1, "{content}");
+    assert_eq!((keys[0].line, keys[0].column), (1, 1));
+    keys[0].fingerprint.clone()
+}
+
+#[test]
+fn every_private_key_has_its_own_fingerprint() {
+    let (one, two) = ("MIIEowIBAAKCAQEA".repeat(4), "MIIEpAIBAAKCAQEB".repeat(4));
+    let encrypted = "Proc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,0A1B2C3D\n\n";
+    for (label, headers) in [
+        ("RSA PRIVATE KEY", ""),
+        ("RSA PRIVATE KEY", encrypted),
+        ("PRIVATE KEY", ""),
+        ("ENCRYPTED PRIVATE KEY", ""),
+        ("OPENSSH PRIVATE KEY", ""),
+        ("PGP PRIVATE KEY BLOCK", "Version: GnuPG v2\n\n"),
+    ] {
+        let first = private_key_fingerprint(&pem(label, headers, &one));
+        assert_ne!(
+            first,
+            private_key_fingerprint(&pem(label, headers, &two)),
+            "{label}"
+        );
+        assert_eq!(first, private_key_fingerprint(&pem(label, headers, &one)));
+    }
+    // Escaped line breaks, as in a JSON service account file.
+    let escaped = |body: &str| pem("PRIVATE KEY", "", body).replace('\n', "\\n");
+    assert_ne!(
+        private_key_fingerprint(&escaped(&one)),
+        private_key_fingerprint(&escaped(&two))
+    );
+}
+
+#[test]
+fn private_key_header_does_not_hide_a_secret_after_it() {
+    let content = format!("-----BEGIN PRIVATE KEY-----\n{}\n", fake_github_token());
+    let rule_ids = scan_named(&create_detector(), "notes.txt", &content);
+    assert_eq!(rule_ids, ["private-key", "github-pat"]);
+}

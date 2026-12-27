@@ -5,9 +5,17 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Breaking
+
+- **Rules:** the fingerprint of a private key covers the key itself, not only its header line, so ignoring one key no longer ignores every key of the same type. Existing `.nosecretsignore` entries for private keys have to be added again.
+
 ### Changed
 
 - **Pages:** the project site uses the current shared theme (0.30.4).
+
+### Fixed
+
+- **Rules:** encrypted PEM keys and PGP private key blocks are detected.
 
 
 ## [0.5.3] - 2026-12-16

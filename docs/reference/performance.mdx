@@ -56,11 +56,54 @@ a scanned file, so rules that have nothing to do with a commit cost next to noth
 grows is reading and scanning the staged files, which runs in parallel across files, and compiling
 the rules their content calls for.
 
+## Compared with other scanners
+
+`scripts/bench-compare.sh` scans the same synthetic repository with gitleaks, Betterleaks and
+TruffleHog. It counts what each tool finds before it looks at the time, because a scanner that
+finds less is not faster.
+
+nosecrets built from the repository after 0.5.3, gitleaks 8.30.1, Betterleaks 2.0.3, TruffleHog 3.101.0,
+hyperfine 2.0.0; Apple M4 Pro, 14 cores, Darwin 27.3.0; load average about 12 at the start and 16 at the end.
+50 runs per command after 5 warm-up runs; a run directly before gave medians within 5 %.
+
+**A commit with 10 staged files**, 5 of them with a planted token. Each tool runs the command its
+project publishes as a pre-commit hook:
+
+| Tool | Planted tokens found | Other findings | Median | Factor | Peak memory |
+|---|---|---|---|---|---|
+| nosecrets | 5 of 5 | 0 | 32.4 ms | 1.0 | 9 MiB |
+| Betterleaks | 5 of 5 | 0 | 54.0 ms | 1.7 | 51 MiB |
+| gitleaks | 5 of 5 | 0 | 223.0 ms | 6.9 | 67 MiB |
+| TruffleHog | 5 of 5 | 0 | 571.3 ms | 17.6 | 150 MiB |
+
+**All 2,000 files**, in a copy without `.git`:
+
+| Tool | Planted tokens found | Other findings | Median | Factor | Peak memory |
+|---|---|---|---|---|---|
+| nosecrets | 20 of 20 | 0 | 87.5 ms | 1.0 | 38 MiB |
+| Betterleaks | 20 of 20 | 0 | 181.4 ms | 2.1 | 94 MiB |
+| TruffleHog | 20 of 20 | 1 | 600.9 ms | 6.9 | 202 MiB |
+| gitleaks | 20 of 20 | 0 | 2658.8 ms | 30.4 | 96 MiB |
+
+What the tables do not say:
+
+- **Detection quality in general.** All planted secrets are GitHub tokens in generated text. The
+  tools differ in how many formats they know; TruffleHog, for one, has far more detectors.
+- **An unbiased false-positive rate.** The first run of this comparison showed 307 false positives of
+  nosecrets, all from one rule. That rule was corrected before the run shown here.
+- **The same work per commit.** nosecrets reads the complete staged files, the other three only the
+  changed lines.
+- **What the others do beyond a commit.** They also scan the Git history, and TruffleHog and
+  Betterleaks can ask the provider whether a token is valid. nosecrets does neither. For this
+  comparison TruffleHog ran with `--no-verification` and `--no-update`, so that no tool used the network;
+  everything else is the default configuration.
+
 ## Run it yourself
 
 ```sh
 brew install hyperfine   # or: cargo install hyperfine
 scripts/bench.sh
+scripts/bench-compare.sh # skips the scanners that are not installed
 ```
 
 `BENCH_RUNS` (default 50) and `BENCH_FILES` (default 2000) change the size of the run. The script

@@ -172,6 +172,16 @@ fn interactive_scan(dir: &Path, answer: &str, args: &[&str]) -> Output {
 }
 
 #[test]
+fn interactive_questions_do_not_mix_with_the_report() {
+    let dir = dir_with_finding();
+    let output = interactive_scan(dir.path(), "n", &["--format", "json", "."]);
+    assert_eq!(output.status.code(), Some(EXIT_FINDINGS));
+    let findings: serde_json::Value = serde_json::from_slice(&output.stdout).expect("valid json");
+    assert_eq!(findings[0]["rule_id"], "github-pat");
+    assert!(stderr(&output).contains("Ignore this finding?"));
+}
+
+#[test]
 fn ignored_file_names_may_contain_glob_characters() {
     for name in ["[slug].astro", "[user-id].astro", "[[...rest]].tsx"] {
         let write_page = || {

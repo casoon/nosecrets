@@ -235,13 +235,13 @@ fn interactive_filter(root: &Path, findings: Vec<Finding>) -> Result<Vec<Finding
     let ignore_path = root.join(".nosecretsignore");
     let mut remaining = Vec::new();
     for finding in findings {
-        println!(
+        // On stderr, so that JSON and SARIF on stdout stay valid.
+        eprintln!(
             "\n{}:{}:{} {} ({})",
             finding.path, finding.line, finding.column, finding.rule_name, finding.rule_id
         );
-        println!("Fingerprint: {}", finding.fingerprint);
-        print!("Ignore this finding? [y/N] ");
-        io::stdout().flush()?;
+        eprintln!("Fingerprint: {}", finding.fingerprint);
+        eprint!("Ignore this finding? [y/N] ");
         let mut input = String::new();
         io::stdin().read_line(&mut input)?;
         let answer = input.trim().to_lowercase();

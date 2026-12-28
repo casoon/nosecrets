@@ -31,8 +31,8 @@ $ git add deploy.py .env
 $ nosecrets scan --staged
 .env:2:31 [HIGH] Postgres Connection URI (postgres-connection-uri) nsi_31013ade6422
   preview: Tr0...
-deploy.py:3:17 [CRITICAL] GitHub Personal Access Token (github-pat) nsi_5e31772c2cb9
-  preview: ghp_...PeXq
+deploy.py:3:17 [CRITICAL] GitHub Personal Access Token (github-pat) nsi_9389b3e49ed1
+  preview: ghp_...3MDK
 $ echo $?
 1
 ```
@@ -43,12 +43,12 @@ The commit stops (exit status 1). The report names file, line, rule and a masked
 
 ```text
 $ nosecrets scan --tracked
-legacy/import_users.py:2:17 [CRITICAL] GitHub Personal Access Token (github-pat) nsi_5e31772c2cb9
-  preview: ghp_...PeXq
-$ nosecrets ignore nsi_5e31772c2cb9 --path legacy/import_users.py
+legacy/import_users.py:2:17 [CRITICAL] GitHub Personal Access Token (github-pat) nsi_9389b3e49ed1
+  preview: ghp_...3MDK
+$ nosecrets ignore nsi_9389b3e49ed1 --path legacy/import_users.py
 Added ignore entry to .nosecretsignore
 $ cat .nosecretsignore
-nsi_5e31772c2cb9:legacy/import_users.py
+nsi_9389b3e49ed1:legacy/import_users.py
 $ nosecrets scan --tracked
 No secrets found
 ```

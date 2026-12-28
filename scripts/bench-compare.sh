@@ -46,15 +46,19 @@ mkdir "$work/files"
 git -C "$work/commit" archive HEAD | tar -x -C "$work/files"
 
 python3 - "$work/commit" <<'PY'
-import os, random, string, sys
+import os, random, string, sys, zlib
 
 rng = random.Random(7)
+digits = string.digits + string.ascii_uppercase + string.ascii_lowercase
 for i in range(1, 11):
     path = os.path.join(sys.argv[1], f"pkg{(i * 3 + 1) % 40:02d}", f"mod{(i * 3 + 1) % 7}", f"file{i * 3 + 1:04d}.txt")
     with open(path, "a") as handle:
         handle.write(f'touched = "line {i}"\n')
         if i % 2:
-            body = "".join(rng.choice(string.ascii_letters + string.digits) for _ in range(36))
+            body = "".join(rng.choice(digits) for _ in range(30))
+            # The checksum at the end of a GitHub token: CRC-32 in base62, six characters.
+            crc = zlib.crc32(body.encode())
+            body += "".join(digits[crc // 62**place % 62] for place in range(5, -1, -1))
             handle.write("GITHUB_TOKEN = \"" + "ghp" + "_" + body + "\"\n")
 PY
 git -C "$work/commit" add -A

@@ -1,6 +1,6 @@
 [2m$[0m git add deploy.py
 [2m$[0m git commit -m "Add deploy script"
-deploy.py:3:17 [[1m[31mCRITICAL[0m] GitHub Personal Access Token (github-pat) [2mnsi_5e31772c2cb9[0m
-  preview: [2mghp_...PeXq[0m
+deploy.py:3:17 [[1m[31mCRITICAL[0m] GitHub Personal Access Token (github-pat) [2mnsi_9389b3e49ed1[0m
+  preview: [2mghp_...3MDK[0m
 [2m$[0m echo $?
 1

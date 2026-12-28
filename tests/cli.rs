@@ -33,7 +33,7 @@ fn stderr(output: &Output) -> String {
 
 /// A fake GitHub token, assembled at runtime so the source file holds no match.
 fn fake_token() -> String {
-    ["ghp_", "1234567890abcdefghijklmnopqrstuvwxyz"].concat()
+    ["ghp_", "1234567890abcdefghijklmnopqrst", "0Aa0ZU"].concat()
 }
 
 fn dir_with_finding() -> TempDir {

@@ -8,7 +8,7 @@
     "rule_id": "github-pat",
     "rule_name": "GitHub Personal Access Token",
     "severity": "critical",
-    "fingerprint": "nsi_5e31772c2cb9",
-    "preview": "ghp_...PeXq"
+    "fingerprint": "nsi_9389b3e49ed1",
+    "preview": "ghp_...3MDK"
   }
 ]

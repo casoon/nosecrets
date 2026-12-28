@@ -1,0 +1,5 @@
+{
+  "tool_name": "Bash",
+  "tool_input": { "command": "git add deploy.py && git commit -m 'Add deploy script'" },
+  "cwd": "."
+}

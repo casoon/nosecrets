@@ -28,6 +28,22 @@ const cases = [
     tags: ['scan --staged', 'git index'],
   },
   {
+    slug: 'coding-agent',
+    group: 'Stop a leak',
+    title: 'A coding agent wants to commit',
+    description:
+      'Agents often commit without running Git hooks. `nosecrets hook claude-code` reads the tool call of Claude Code (`call.json`, shortened) before it runs, checks what the commit would contain and blocks it with exit status 2; the text goes back to the model.',
+    tags: ['hook claude-code', 'PreToolUse', 'exit 2'],
+  },
+  {
+    slug: 'git-hooks',
+    group: 'Adopt it',
+    title: 'One hook for the whole team',
+    description:
+      'The same check as a husky script, for lefthook and for pre-commit or prek; a repository needs one of the three files. The session uses the script in `.husky/` as a plain Git hook: `git commit` stops.',
+    tags: ['husky', 'lefthook', 'pre-commit', 'prek'],
+  },
+  {
     slug: 'adopt',
     group: 'Adopt it',
     title: 'Adopt it in a repository that already exists',
@@ -52,6 +68,14 @@ const cases = [
     tags: ['high-entropy-string', 'medium'],
   },
   {
+    slug: 'base64',
+    group: 'Beyond the built-in rules',
+    title: 'A token behind base64',
+    description:
+      'The values of a Kubernetes `Secret` are encoded, not encrypted. nosecrets decodes them and runs the same rules; the finding points at the encoded value and is marked `(base64)`.',
+    tags: ['base64', 'Kubernetes'],
+  },
+  {
     slug: 'team-rule',
     group: 'Beyond the built-in rules',
     title: 'Your own token format as a rule',
@@ -66,6 +90,14 @@ const cases = [
     description:
       '`--format json` prints one array with path, line, column, rule, severity, fingerprint and masked preview, for editors, dashboards and scripts.',
     tags: ['--format json'],
+  },
+  {
+    slug: 'code-scanning',
+    group: 'In scripts and CI',
+    title: 'Findings in GitHub code scanning',
+    description:
+      '`--format sarif` writes a log that the workflow uploads, so findings appear as code scanning alerts. `--dry-run` keeps the exit status at 0, so the upload step runs. `jq` shows what the log says about the finding.',
+    tags: ['--format sarif', 'GitHub Actions', '--dry-run'],
   },
   {
     slug: 'bad-config',

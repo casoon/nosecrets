@@ -1,0 +1,2 @@
+nosecrets hook claude-code < call.json
+echo $?

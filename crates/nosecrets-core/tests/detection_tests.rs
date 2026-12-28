@@ -657,6 +657,33 @@ fn assert_rule_ignores(rule_id: &str, token: &str) {
 }
 
 #[test]
+fn render_rule_needs_a_value_assigned_to_the_key() {
+    let detector = create_detector();
+    let fires = |content: &str| {
+        scan_content(&detector, content)
+            .iter()
+            .any(|id| id == "render-api-key")
+    };
+    let key = format!("rnd_{}", fill(32, ALNUM));
+    for content in [
+        format!("RENDER_API_KEY={key}"),
+        format!("RENDER_PROD_TOKEN: {key}\n"),
+        format!("{{\"render_api_key\": \"{key}\"}}"),
+        format!("render.com token = Bearer {key}\n"),
+    ] {
+        assert!(fires(&content), "must fire on {content:?}");
+    }
+    for content in [
+        "render_token_count = \"client_handler_render-12204\"\n",
+        "# render buffer_token_count request_server_server_1\n",
+        "# render_token_count_timeout_handler_request_1\n",
+        "const renderToken = createHighlightedTokenRenderer \n",
+    ] {
+        assert!(!fires(content), "must not fire on {content:?}");
+    }
+}
+
+#[test]
 fn detects_github_app_tokens_in_both_formats() {
     // Legacy: 40 characters.
     assert_rule_detects("github-app", &format!("ghu_{}", fill(36, ALNUM)));

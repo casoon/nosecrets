@@ -100,7 +100,9 @@ patterns = ["example", "changeme", "your", "test", "^\\$\\{?[A-Z0-9_]+\\}?$"]
 id = "render-api-key"
 name = "Render API Key"
 severity = "high"
-pattern = '''(?i)render.{0,20}(?:api[_-]?key|token).{0,10}['"\s=:]([A-Za-z0-9_-]{20,})['"\s]'''
+# "render" is also an everyday word in code, so the value has to be assigned to the key or token
+# itself: `render_token_count = "…"` is not a match.
+pattern = '''(?i)render.{0,20}(?:api[_-]?key|token)(?:['"]?\s*(?:=>|[=:])\s*|\s+)(?:bearer\s+)?['"]?([A-Za-z0-9_-]{20,})(?:['"\s]|$)'''
 keywords = ["render", "render_api"]
 capture = 1
 
@@ -109,7 +111,8 @@ min_length = 20
 charset = "A-Za-z0-9_-"
 
 [rule.allow]
-patterns = ["example", "changeme", "your", "test", "^\\$\\{?[A-Z0-9_]+\\}?$"]
+# A key without any digit is a name, not a random value.
+patterns = ["example", "changeme", "your", "test", "^\\$\\{?[A-Z0-9_]+\\}?$", "^[A-Za-z_-]+$"]
 
 # Opaque keys replacing the legacy JWTs. sb_publishable_ keys are public by design and have
 # no rule. Length and alphabet are not documented, so the body is matched loosely.

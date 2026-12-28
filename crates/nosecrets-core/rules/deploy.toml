@@ -43,7 +43,7 @@ length = 36
 id = "heroku-api-key-v2"
 name = "Heroku API Key v2"
 severity = "critical"
-pattern = '''\b(HRKU-AA[0-9A-Za-z_-]{58})\b'''
+pattern = '''\b(HRKU-AA[0-9A-Za-z_-]{58})(?:[^A-Za-z0-9_-]|$)'''
 keywords = ["hrku-aa"]
 capture = 1
 

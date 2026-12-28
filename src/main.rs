@@ -2,14 +2,14 @@ mod hook;
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
 
 use nosecrets_core::{
-    discover_repo_root, load_builtin_rules, load_ignore_file, normalize_path, parse_rules, Config,
-    Detector, Filter, Finding, Report,
+    discover_repo_root, escape_glob, load_builtin_rules, load_ignore_file, normalize_path,
+    parse_rules, Config, Detector, Filter, Finding, Report,
 };
 
 #[derive(Parser, Debug)]
@@ -108,7 +108,7 @@ fn main() {
 fn run_scan(args: ScanArgs) -> Result<i32> {
     let cwd = std::env::current_dir().context("failed to read current dir")?;
     let repo_root = discover_repo_root(&cwd)?;
-    let root = repo_root.clone().unwrap_or(cwd);
+    let root = repo_root.clone().unwrap_or_else(|| cwd.clone());
 
     let detector = build_detector(&root, &args.rule_files)?;
 
@@ -124,7 +124,9 @@ fn run_scan(args: ScanArgs) -> Result<i32> {
             detector.scan_tracked_files(&repo_root)?
         }
     } else {
-        let files = detector.collect_files(&root, &args.paths)?;
+        let base = below_root(&root, &cwd);
+        let paths: Vec<PathBuf> = args.paths.iter().map(|path| resolve(&base, path)).collect();
+        let files = detector.collect_files(&root, &paths)?;
         detector.scan_files(&root, &files)?
     };
     let findings = if args.interactive {
@@ -144,6 +146,32 @@ fn run_scan(args: ScanArgs) -> Result<i32> {
         eprintln!("skipped {skipped} file(s) larger than the configured scan.max_file_size");
     }
     Ok(if args.dry_run { 0 } else { report.exit_code() })
+}
+
+/// Expresses the current directory below `root`, the form in which Git reports the repository
+/// path. The two can differ in spelling, for example through symbolic links or on Windows.
+fn below_root(root: &Path, cwd: &Path) -> PathBuf {
+    if let (Ok(real_root), Ok(real_cwd)) = (fs::canonicalize(root), fs::canonicalize(cwd)) {
+        if let Ok(relative) = real_cwd.strip_prefix(real_root) {
+            return root.join(relative);
+        }
+    }
+    cwd.to_path_buf()
+}
+
+/// Joins `path` to `base` and removes `.` and `..`, so that path filters see a clean path.
+fn resolve(base: &Path, path: &Path) -> PathBuf {
+    let mut resolved = PathBuf::new();
+    for component in base.join(path).components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                resolved.pop();
+            }
+            other => resolved.push(other),
+        }
+    }
+    resolved
 }
 
 fn build_detector(root: &Path, rule_files: &[PathBuf]) -> Result<Detector> {
@@ -176,8 +204,22 @@ fn run_ignore(args: IgnoreArgs) -> Result<()> {
     let cwd = std::env::current_dir().context("failed to read current dir")?;
     let root = discover_repo_root(&cwd)?.unwrap_or(cwd);
     let ignore_path = args.file.unwrap_or_else(|| root.join(".nosecretsignore"));
+    // The fingerprint may already carry a glob, as in `nsi_…:src/**`.
+    let fingerprint = args.fingerprint.split(':').next().unwrap_or_default();
+    if !is_fingerprint(fingerprint) {
+        return Err(anyhow::anyhow!(
+            "{fingerprint:?} is not a fingerprint: expected nsi_ and twelve hex digits, as shown in the scan output"
+        ));
+    }
     let entry = if let Some(path) = args.path {
-        format!("{}:{}", args.fingerprint, normalize_path(&path))
+        let glob = normalize_path(&path);
+        // The path of an existing file means that file, even if its name reads as a glob.
+        let glob = if root.join(&path).is_file() {
+            escape_glob(&glob)
+        } else {
+            glob
+        };
+        format!("{}:{glob}", args.fingerprint)
     } else {
         args.fingerprint
     };
@@ -193,18 +235,18 @@ fn interactive_filter(root: &Path, findings: Vec<Finding>) -> Result<Vec<Finding
     let ignore_path = root.join(".nosecretsignore");
     let mut remaining = Vec::new();
     for finding in findings {
-        println!(
+        // On stderr, so that JSON and SARIF on stdout stay valid.
+        eprintln!(
             "\n{}:{}:{} {} ({})",
             finding.path, finding.line, finding.column, finding.rule_name, finding.rule_id
         );
-        println!("Fingerprint: {}", finding.fingerprint);
-        print!("Ignore this finding? [y/N] ");
-        io::stdout().flush()?;
+        eprintln!("Fingerprint: {}", finding.fingerprint);
+        eprint!("Ignore this finding? [y/N] ");
         let mut input = String::new();
         io::stdin().read_line(&mut input)?;
         let answer = input.trim().to_lowercase();
         if answer == "y" || answer == "yes" {
-            let entry = format!("{}:{}", finding.fingerprint, finding.path);
+            let entry = format!("{}:{}", finding.fingerprint, escape_glob(&finding.path));
             append_ignore(&ignore_path, &entry)?;
         } else {
             remaining.push(finding);
@@ -213,12 +255,23 @@ fn interactive_filter(root: &Path, findings: Vec<Finding>) -> Result<Vec<Finding
     Ok(remaining)
 }
 
+fn is_fingerprint(value: &str) -> bool {
+    value.strip_prefix("nsi_").is_some_and(|hash| {
+        hash.len() == 12 && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    })
+}
+
 fn append_ignore(path: &Path, entry: &str) -> Result<()> {
+    // Without a final line break the new entry would become part of the last one.
+    let separator = match fs::read(path) {
+        Ok(content) if content.last().is_some_and(|byte| *byte != b'\n') => "\n",
+        _ => "",
+    };
     let mut file = OpenOptions::new()
         .create(true)
         .append(true)
         .open(path)
         .with_context(|| format!("failed to open {}", path.display()))?;
-    writeln!(file, "{}", entry)?;
+    writeln!(file, "{separator}{entry}")?;
     Ok(())
 }

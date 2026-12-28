@@ -32,7 +32,7 @@ length = 40
 id = "gcp-api-key"
 name = "Google Cloud API Key"
 severity = "critical"
-pattern = '''\b(AIza[A-Za-z0-9_-]{35})\b'''
+pattern = '''\b(AIza[A-Za-z0-9_-]{35})(?:[^A-Za-z0-9_-]|$)'''
 keywords = ["aiza"]
 capture = 1
 
@@ -45,7 +45,7 @@ length = 39
 id = "azure-storage-key"
 name = "Azure Storage Account Key"
 severity = "critical"
-pattern = '''(?i)(?:account.?key|storage.?key).{0,20}['\"\s=:]([A-Za-z0-9/+=]{88})['\"\s]'''
+pattern = '''(?i)(?:account.?key|storage.?key).{0,20}['\"\s=:]([A-Za-z0-9/+=]{88})(?:['\"\s;]|$)'''
 keywords = ["account", "storage", "key", "azure"]
 capture = 1
 
@@ -71,7 +71,7 @@ id = "cloudflare-api-token"
 name = "Cloudflare API Token"
 severity = "critical"
 pattern = '''(?i)(?:cloudflare|cf[_-]?api).{0,20}(?:token|key).{0,10}['"\s=:]([a-z0-9_-]{40})['"\s]'''
-keywords = ["cloudflare", "cf_api"]
+keywords = ["cloudflare", "cf_api", "cf-api", "cfapi"]
 capture = 1
 
 [rule.validate]
@@ -101,7 +101,7 @@ id = "cloudflare-global-api-key"
 name = "Cloudflare Global API Key"
 severity = "critical"
 pattern = '''(?i)(?:cloudflare|cf[_-]?api).{0,20}(?:global.{0,5}key|api[_-]?key).{0,10}['"\s=:]([a-f0-9]{37})['"\s]'''
-keywords = ["cloudflare", "cf_api"]
+keywords = ["cloudflare", "cf_api", "cf-api", "cfapi"]
 capture = 1
 
 [rule.validate]

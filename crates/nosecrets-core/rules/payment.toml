@@ -55,7 +55,7 @@ patterns = ["example", "changeme", "your", "test", "^\\$\\{?[A-Z0-9_]+\\}?$"]
 id = "square-access-token"
 name = "Square Access Token"
 severity = "critical"
-pattern = '''\b(sq0atp-[A-Za-z0-9_-]{22})\b'''
+pattern = '''\b(sq0atp-[A-Za-z0-9_-]{22})(?:[^A-Za-z0-9_-]|$)'''
 keywords = ["sq0atp-"]
 capture = 1
 
@@ -67,7 +67,7 @@ length = 29
 id = "square-oauth-secret"
 name = "Square OAuth Secret"
 severity = "critical"
-pattern = '''\b(sq0csp-[A-Za-z0-9_-]{43})\b'''
+pattern = '''\b(sq0csp-[A-Za-z0-9_-]{43})(?:[^A-Za-z0-9_-]|$)'''
 keywords = ["sq0csp-"]
 capture = 1
 

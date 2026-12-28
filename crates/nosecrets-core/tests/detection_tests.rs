@@ -1109,3 +1109,210 @@ fn inline_ignore_applies_to_base64_findings() {
     let findings = scan_findings(&detector, "secret.yaml", &content);
     assert!(findings.is_empty(), "got {findings:?}");
 }
+
+// ============================================================================
+// Private keys
+// ============================================================================
+
+fn pem(label: &str, headers: &str, body: &str) -> String {
+    format!("-----BEGIN {label}-----\n{headers}{body}\n-----END {label}-----\n")
+}
+
+fn private_key_fingerprint(content: &str) -> String {
+    let findings = scan_findings(&create_detector(), "key.txt", content);
+    let keys: Vec<&Finding> = findings
+        .iter()
+        .filter(|finding| finding.rule_id == "private-key")
+        .collect();
+    assert_eq!(keys.len(), 1, "{content}");
+    assert_eq!((keys[0].line, keys[0].column), (1, 1));
+    keys[0].fingerprint.clone()
+}
+
+#[test]
+fn every_private_key_has_its_own_fingerprint() {
+    let (one, two) = ("MIIEowIBAAKCAQEA".repeat(4), "MIIEpAIBAAKCAQEB".repeat(4));
+    let encrypted = "Proc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,0A1B2C3D\n\n";
+    for (label, headers) in [
+        ("RSA PRIVATE KEY", ""),
+        ("RSA PRIVATE KEY", encrypted),
+        ("PRIVATE KEY", ""),
+        ("ENCRYPTED PRIVATE KEY", ""),
+        ("OPENSSH PRIVATE KEY", ""),
+        ("PGP PRIVATE KEY BLOCK", "Version: GnuPG v2\n\n"),
+    ] {
+        let first = private_key_fingerprint(&pem(label, headers, &one));
+        assert_ne!(
+            first,
+            private_key_fingerprint(&pem(label, headers, &two)),
+            "{label}"
+        );
+        assert_eq!(first, private_key_fingerprint(&pem(label, headers, &one)));
+    }
+    // Escaped line breaks, as in a JSON service account file.
+    let escaped = |body: &str| pem("PRIVATE KEY", "", body).replace('\n', "\\n");
+    assert_ne!(
+        private_key_fingerprint(&escaped(&one)),
+        private_key_fingerprint(&escaped(&two))
+    );
+}
+
+#[test]
+fn private_key_header_does_not_hide_a_secret_after_it() {
+    let content = format!("-----BEGIN PRIVATE KEY-----\n{}\n", fake_github_token());
+    let rule_ids = scan_named(&create_detector(), "notes.txt", &content);
+    assert_eq!(rule_ids, ["private-key", "github-pat"]);
+}
+
+// ============================================================================
+// Passwords and generic keys in configuration formats
+// ============================================================================
+
+#[test]
+fn detects_passwords_in_env_yaml_and_json() {
+    let detector = create_detector();
+    for content in [
+        "DB_PASSWORD=Hunter2-abcd\n",
+        "DB_PASSWORD=Hunter2-abcd",
+        "DB_PASSWORD=Hunter2-abcd\r\n",
+        "DB_PASSWORD=Hunter2-abcd # production\n",
+        "export DB_PASSWORD=Hunter2-abcd\n",
+        "spring.datasource.password=Hunter2-abcd\n",
+        "db:\n  password: Hunter2-abcd\n",
+        "db:\n  password: 'Hunter2-abcd'\n",
+        "{\"password\": \"Hunter2-abcd\"}\n",
+        "{'password': 'Hunter2-abcd'}\n",
+        "password = \"Hunter2-abcd\"\n",
+        "password = \"correct horse battery\"\n",
+    ] {
+        let findings = scan_findings(&detector, "config", content);
+        let rule_ids: Vec<&str> = findings.iter().map(|f| f.rule_id.as_str()).collect();
+        assert_eq!(rule_ids, ["password-assignment"], "{content}");
+    }
+    // The value is the same however it is written.
+    let fingerprint = |content: &str| {
+        scan_findings(&detector, "config", content)[0]
+            .fingerprint
+            .clone()
+    };
+    assert_eq!(
+        fingerprint("password: Hunter2-abcd # x\r\n"),
+        fingerprint("{\"password\": \"Hunter2-abcd\"}")
+    );
+}
+
+#[test]
+fn password_rule_skips_code_references_and_labels() {
+    let detector = create_detector();
+    for content in [
+        "password: string;",
+        "password = get_password_v2()",
+        "password = settings.database.pass1",
+        "password: req.body.pass1,",
+        "password = user?.pass1",
+        "password=${DB_PASS_1}",
+        "password: ${{ secrets.DB_PASS_1 }}",
+        "password: {{ vault_db_pass1 }}",
+        "password: <your-pass-1>",
+        "PWD=/srv/app1/current",
+        "password: at least 8 characters",
+        "password:\n  secretKeyRef1:\n",
+        "{\"password\": \"Passwort eingeben (min. 8)\"}",
+        "{\"password\": \"Kennwort\"}",
+        "password: ENC[AES256_GCM,data:abc1]",
+        "{\"password\": \"ENC[AES256_GCM,data:abc1,iv:abc1]\"}",
+        "password: supersecretvalue",
+    ] {
+        let rule_ids = scan_named(&detector, "config", content);
+        assert!(
+            !rule_ids.contains(&"password-assignment".to_string()),
+            "{content}: {rule_ids:?}"
+        );
+    }
+}
+
+#[test]
+fn detects_generic_keys_in_json() {
+    let detector = create_detector();
+    let value = "0a1b2c3d4e5f60718293a4b5c6d7e8f9";
+    for (key, rule_id) in [
+        ("api_key", "generic-api-key"),
+        ("apiKey", "generic-api-key"),
+        ("client_secret", "generic-secret"),
+    ] {
+        let content = format!("{{\"{key}\": \"{value}\"}}");
+        assert_eq!(scan_named(&detector, "c.json", &content), [rule_id]);
+    }
+    for content in [
+        "{\"secret\": \"my-app-tls-certificate\"}",
+        "{\"apiKey\": \"settings-integrations-api-key-label\"}",
+    ] {
+        assert!(
+            scan_named(&detector, "c.json", content).is_empty(),
+            "{content}"
+        );
+    }
+}
+
+#[test]
+fn detects_azure_key_in_connection_string() {
+    let detector = create_detector();
+    let key = format!("{}==", "Ab1/".repeat(21) + "Ab");
+    let connection = format!("DefaultEndpointsProtocol=https;AccountName=acme;AccountKey={key}");
+    for content in [
+        format!("STORAGE={connection};EndpointSuffix=core.windows.net\n"),
+        format!("STORAGE=\"{connection};EndpointSuffix=core.windows.net\"\n"),
+        format!("STORAGE={connection}"),
+    ] {
+        assert_eq!(
+            scan_named(&detector, "app.env", &content),
+            ["azure-storage-key"],
+            "{content}"
+        );
+    }
+}
+
+#[test]
+fn detects_tokens_that_end_in_a_dash() {
+    for (rule_id, prefix, len) in [
+        ("gcp-api-key", "AIza", 34),
+        ("gitlab-pat", "glpat-", 19),
+        ("replicate-api-token", "r8_", 36),
+        ("heroku-api-key-v2", "HRKU-AA", 57),
+        ("square-access-token", "sq0atp-", 21),
+        ("square-oauth-secret", "sq0csp-", 42),
+    ] {
+        let token = format!("{prefix}{}-", fill(len, "aB3dE5gH7jK9"));
+        assert_rule_detects(rule_id, &token);
+    }
+}
+
+#[test]
+fn detects_cloudflare_token_under_every_spelling_of_the_name() {
+    let token = fill(40, "ab3de5gh7jk9");
+    for name in ["cf_api_token", "cf-api-token", "cfapi_token"] {
+        let content = format!("{name}: {token}\n");
+        assert_eq!(
+            scan_named(&create_detector(), "app.yml", &content),
+            ["cloudflare-api-token"],
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn connection_uri_password_that_only_contains_test_is_reported() {
+    let detector = create_detector();
+    for (password, reported) in [
+        ("Greatest9xKq2", true),
+        ("test1234", false),
+        ("my-test-pw", false),
+    ] {
+        let content = format!("postgres://app:{password}@db.acme.io/app\n");
+        assert_eq!(
+            scan_named(&detector, "app.txt", &content) == ["postgres-connection-uri"],
+            reported,
+            "{password}"
+        );
+    }
+}

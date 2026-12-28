@@ -78,7 +78,7 @@ length = 73
 id = "replicate-api-token"
 name = "Replicate API Token"
 severity = "critical"
-pattern = '''\b(r8_[0-9A-Za-z_-]{37})\b'''
+pattern = '''\b(r8_[0-9A-Za-z_-]{37})(?:[^A-Za-z0-9_-]|$)'''
 keywords = ["r8_"]
 capture = 1
 

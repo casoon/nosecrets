@@ -4,7 +4,9 @@
 id = "private-key"
 name = "Private Key (PEM)"
 severity = "critical"
-pattern = '''(-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----)'''
+# The key body belongs to the captured value, so that every key has its own fingerprint. Lines
+# may be joined by whitespace, by escaped line breaks or by string concatenation.
+pattern = '''(-----BEGIN (?:(?:RSA|EC|DSA|OPENSSH|ENCRYPTED|PGP) )?PRIVATE KEY(?: BLOCK)?-----(?:(?:[\s"'+,]|\\+[nr])*(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset): [^\r\n\\"']*)*(?:(?:[\s"'+,]|\\+[nr])*[A-Za-z0-9+/]{48,}={0,2})*)'''
 keywords = ["BEGIN", "PRIVATE", "KEY"]
 capture = 1
 
@@ -16,7 +18,7 @@ id = "generic-api-key"
 generic = true
 name = "Generic API Key"
 severity = "medium"
-pattern = '''(?i)(?:api[_-]?key|apikey)\s*[=:]\s*['\"]?([A-Za-z0-9_-]{20,})['\"]?'''
+pattern = '''(?i)(?:api[_-]?key|apikey)['"]?\s*[=:]\s*['\"]?([A-Za-z0-9_-]{20,})['\"]?'''
 keywords = ["api_key", "apikey", "api-key"]
 capture = 1
 
@@ -26,13 +28,15 @@ charset = "A-Za-z0-9_-"
 
 [rule.allow]
 patterns = ["^[A-Z_]+$", "example", "your.*here"]
+# A quoted key (JSON) needs a digit in the value, otherwise it is mostly a name or a label.
+match_patterns = ['''^[^'"]+['"]\s*[=:]\s*['"]?[^'"\d]*['"]?$''']
 
 [[rule]]
 id = "generic-secret"
 generic = true
 name = "Generic Secret"
 severity = "medium"
-pattern = '''(?i)(?:secret|client.?secret)\s*[=:]\s*['\"]?([A-Za-z0-9_-]{16,})['\"]?'''
+pattern = '''(?i)(?:secret|client.?secret)['"]?\s*[=:]\s*['\"]?([A-Za-z0-9_-]{16,})['\"]?'''
 keywords = ["secret", "client_secret"]
 capture = 1
 
@@ -42,13 +46,16 @@ charset = "A-Za-z0-9_-"
 
 [rule.allow]
 patterns = ["^[A-Z_]+$", "example", "changeme", "xxx"]
+match_patterns = ['''^[^'"]+['"]\s*[=:]\s*['"]?[^'"\d]*['"]?$''']
 
 [[rule]]
 id = "password-assignment"
 generic = true
 name = "Password Assignment"
 severity = "medium"
-pattern = '''(?i)(?:password|passwd|pwd)\s*[=:]\s*['\"]([^'\"]{8,})['\"]'''
+# Covers `password = "value"`, JSON (`"password": "value"`) and unquoted values up to the end of
+# the line (.env, YAML, properties); what is not a literal is sorted out by `match_patterns`.
+pattern = '''(?im)(?:password|passwd|pwd)['"]?\s*[=:]\s*['"]?([^'"\r\n]{8,}?)(?:['"]|(?:[ \t]+#[^\r\n]*)?[ \t]*\r?$)'''
 keywords = ["password", "passwd", "pwd"]
 capture = 1
 
@@ -56,7 +63,23 @@ capture = 1
 min_length = 8
 
 [rule.allow]
-patterns = ["changeme", "password", "^test", "^xxx", "^\\*+$"]
+# `ENC[` and `ENC(` start values encrypted with SOPS and Jasypt.
+patterns = ["changeme", "password", "^test", "^xxx", "^\\*+$", "^ENC[\\[(]"]
+match_patterns = [
+  # Opening quote without a closing one on the same line.
+  '''^\w+['"]?\s*[=:]\s*['"][^'"]*$''',
+  # Quoted key: labels and translations, that is values with spaces or without a digit.
+  '''^\w+['"]\s*[=:]\s*['"][^'"]*[ \t]''',
+  '''^\w+['"]\s*[=:]\s*['"][^'"\d]*['"]$''',
+  # Unquoted value: on a later line, without a digit, or with spaces.
+  '''^\w+['"]?\s*[=:]\s*\n\s*[^'"\s]''',
+  '''^\w+['"]?\s*[=:]\s*[^'"\s\d][^'"\s\d]*(?:['"]|\s.*)?$''',
+  '''^\w+['"]?\s*[=:]\s*[^'"\s]+[ \t]+[^#\s]''',
+  # Unquoted value: code, variable references, paths and placeholders.
+  '''^\w+['"]?\s*[=:]\s*[^'"\s]*[(){}\[\]<>;,|`\\]''',
+  '''^\w+['"]?\s*[=:]\s*[$/~.&*%]''',
+  '''(?i)^\w+['"]?\s*[=:]\s*[a-z_]\w*(?:\??\.[a-z_]\w*)+(?:['"]|\s.*)?$''',
+]
 
 [rule.paths]
 exclude = ["*.md", "*.txt", "docs/"]

@@ -43,7 +43,7 @@ pub(crate) fn list_staged_blobs(repo_root: &Path) -> Result<Vec<GitBlob>> {
             "--raw",
             "--no-abbrev",
             "-z",
-            "--diff-filter=ACMR",
+            "--diff-filter=ACMRT",
         ],
         "git diff --cached",
     )?;

@@ -311,6 +311,8 @@ impl Detector {
             if !matchers.applies_to_path(rel_path) {
                 continue;
             }
+            let skips_words = self.entropy_config.word_filter
+                && rule.rule.allow.as_ref().is_some_and(|a| a.dictionary_words);
             for caps in matchers.regex.captures_iter(text) {
                 let Some(matched) = caps.get(rule.rule.capture) else {
                     continue;
@@ -324,6 +326,9 @@ impl Detector {
                     continue;
                 }
                 if matchers.is_allowed(secret) || self.filter.is_value_allowed(secret) {
+                    continue;
+                }
+                if skips_words && entropy::is_mostly_dictionary_words(secret) {
                     continue;
                 }
                 matches.push((rule_idx, matched.start(), matched.end(), secret));
@@ -1190,6 +1195,7 @@ mod tests {
             patterns: vec!["ALLOW$".to_string()],
             values: Vec::new(),
             match_patterns: Vec::new(),
+            ..RuleAllow::default()
         });
         let filter = Filter::from_config(None, Vec::new()).expect("filter");
         let detector = Detector::new(vec![rule], filter).expect("detector");

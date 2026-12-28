@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use aho_corasick::{AhoCorasick, AhoCorasickBuilder};
 use globset::GlobSet;
@@ -13,9 +13,11 @@ use regex::Regex;
 use crate::entropy;
 use crate::error::{Error, Result};
 use crate::filter::{build_globset, normalize_path, DecodeConfig, EntropyConfig, Filter};
-use crate::git::{list_staged_blobs, list_tracked_blobs, load_git_blob_contents, GitBlob};
+use crate::git::{
+    list_staged_files, list_tracked_blobs, load_git_blob_contents, GitBlob, StagedFiles,
+};
 use crate::report::{fingerprint_secret, mask_secret, Finding};
-use crate::rules::{Rule, RuleAllow, RulePaths, RuleValidate, Severity};
+use crate::rules::{load_builtin_rules, Rule, RuleAllow, RulePaths, RuleValidate, Severity};
 
 pub struct Detector {
     rules: Arc<Vec<CompiledRule>>,
@@ -36,6 +38,12 @@ struct RegexHit {
 
 struct CompiledRule {
     rule: Rule,
+    /// Filled when the detector is built, except for built-in rules: those are compiled when
+    /// their keyword first occurs in a text, because compiling all of them dominates the start.
+    matchers: OnceLock<Matchers>,
+}
+
+struct Matchers {
     regex: Regex,
     allow_patterns: Vec<Regex>,
     allow_values: HashSet<String>,
@@ -61,35 +69,40 @@ impl Detector {
         filter: Filter,
         entropy_config: EntropyConfig,
     ) -> Result<Self> {
-        let mut compiled = Vec::with_capacity(rules.len());
+        Self::build(Vec::new(), rules, filter, entropy_config)
+    }
+
+    /// The built-in rules plus `extra` ones. Starts faster than passing the result of
+    /// [`load_builtin_rules`] to [`Detector::with_entropy`]: a built-in rule is compiled only
+    /// when its keyword occurs in a scanned text. Errors in `extra` are still reported here.
+    pub fn with_builtin_rules(
+        extra: Vec<Rule>,
+        filter: Filter,
+        entropy_config: EntropyConfig,
+    ) -> Result<Self> {
+        Self::build(load_builtin_rules()?, extra, filter, entropy_config)
+    }
+
+    fn build(
+        lazy: Vec<Rule>,
+        eager: Vec<Rule>,
+        filter: Filter,
+        entropy_config: EntropyConfig,
+    ) -> Result<Self> {
+        let mut compiled = Vec::with_capacity(lazy.len() + eager.len());
         let mut rule_ids = HashSet::new();
-        for rule in rules {
+        let lazy = lazy.into_iter().map(|rule| (rule, true));
+        let eager = eager.into_iter().map(|rule| (rule, false));
+        for (rule, is_lazy) in lazy.chain(eager) {
             if !rule_ids.insert(rule.id.clone()) {
                 return Err(Error::DuplicateRule(rule.id));
             }
-            let regex = Regex::new(&rule.pattern).map_err(|source| {
-                Error::regex(format!("invalid regex for rule {}", rule.id), source)
-            })?;
-            if rule.capture >= regex.captures_len() {
-                return Err(Error::MissingCapture {
-                    id: rule.id,
-                    capture: rule.capture,
-                });
-            }
-            let (allow_patterns, allow_values, allow_match_patterns) =
-                compile_rule_allow(rule.allow.as_ref())?;
-            let (include_paths, exclude_paths) = compile_rule_paths(rule.paths.as_ref())?;
-            let charset_regex = compile_charset(rule.validate.as_ref())?;
-            compiled.push(CompiledRule {
-                rule,
-                regex,
-                allow_patterns,
-                allow_values,
-                allow_match_patterns,
-                include_paths,
-                exclude_paths,
-                charset_regex,
-            });
+            let matchers = if is_lazy {
+                OnceLock::new()
+            } else {
+                OnceLock::from(Matchers::compile(&rule)?)
+            };
+            compiled.push(CompiledRule { rule, matchers });
         }
         let compiled = Arc::new(compiled);
         let prefilter = Prefilter::new(&compiled)?;
@@ -140,8 +153,12 @@ impl Detector {
     }
 
     pub fn scan_staged_files(&self, repo_root: &Path) -> Result<Vec<Finding>> {
-        let files = list_staged_blobs(repo_root)?;
-        self.scan_git_blobs(repo_root, files)
+        self.scan_staged(repo_root, list_staged_files(repo_root)?)
+    }
+
+    /// Like [`Detector::scan_staged_files`] for files already listed with [`list_staged_files`].
+    pub fn scan_staged(&self, repo_root: &Path, files: StagedFiles) -> Result<Vec<Finding>> {
+        self.scan_git_blobs(repo_root, files.0)
     }
 
     pub fn scan_tracked_files(&self, repo_root: &Path) -> Result<Vec<Finding>> {
@@ -290,22 +307,23 @@ impl Detector {
         let mut matches = Vec::new();
         for &rule_idx in candidate_rules {
             let rule = &self.rules[rule_idx];
-            if !rule.applies_to_path(rel_path) {
+            let matchers = rule.matchers();
+            if !matchers.applies_to_path(rel_path) {
                 continue;
             }
-            for caps in rule.regex.captures_iter(text) {
+            for caps in matchers.regex.captures_iter(text) {
                 let Some(matched) = caps.get(rule.rule.capture) else {
                     continue;
                 };
                 let secret = matched.as_str();
                 let whole = caps.get(0).map_or(secret, |m| m.as_str());
-                if rule.allows_match(whole) {
+                if matchers.allows_match(whole) {
                     continue;
                 }
-                if !validate_secret(&rule.rule.validate, rule.charset_regex.as_ref(), secret) {
+                if !validate_secret(&rule.rule.validate, matchers.charset_regex.as_ref(), secret) {
                     continue;
                 }
-                if rule.is_allowed(secret) || self.filter.is_value_allowed(secret) {
+                if matchers.is_allowed(secret) || self.filter.is_value_allowed(secret) {
                     continue;
                 }
                 matches.push((rule_idx, matched.start(), matched.end(), secret));
@@ -429,6 +447,39 @@ impl Detector {
 }
 
 impl CompiledRule {
+    fn matchers(&self) -> &Matchers {
+        self.matchers.get_or_init(|| {
+            Matchers::compile(&self.rule).expect("only built-in rules, which the tests compile")
+        })
+    }
+}
+
+impl Matchers {
+    fn compile(rule: &Rule) -> Result<Self> {
+        let regex = Regex::new(&rule.pattern).map_err(|source| {
+            Error::regex(format!("invalid regex for rule {}", rule.id), source)
+        })?;
+        if rule.capture >= regex.captures_len() {
+            return Err(Error::MissingCapture {
+                id: rule.id.clone(),
+                capture: rule.capture,
+            });
+        }
+        let (allow_patterns, allow_values, allow_match_patterns) =
+            compile_rule_allow(rule.allow.as_ref())?;
+        let (include_paths, exclude_paths) = compile_rule_paths(rule.paths.as_ref())?;
+        let charset_regex = compile_charset(rule.validate.as_ref())?;
+        Ok(Self {
+            regex,
+            allow_patterns,
+            allow_values,
+            allow_match_patterns,
+            include_paths,
+            exclude_paths,
+            charset_regex,
+        })
+    }
+
     fn applies_to_path(&self, path: &Path) -> bool {
         let normalized = normalize_path(path);
         if let Some(include) = &self.include_paths {

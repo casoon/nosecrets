@@ -18,7 +18,7 @@ Fast, offline secret scanner for Git pre-commit. It checks what a commit is abou
 - 75 built-in rules plus your own; an entropy check for tokens no rule knows
 - Exceptions live in files in the repository, so they show up in code review
 - Exit status 0, 1 or 2, JSON output for scripts and SARIF for GitHub code scanning (`--format sarif`)
-- Prefilter, regex and a format check (prefix, charset, length) keep it quiet; a commit with 10 changed files takes about 65 ms on an Apple M4 Pro ([Performance](https://casoon.github.io/nosecrets/docs/reference/performance/))
+- Prefilter, regex and a format check (prefix, charset, length) keep it quiet; a commit with 10 changed files takes about 31 ms on an Apple M4 Pro ([Performance](https://casoon.github.io/nosecrets/docs/reference/performance/))
 
 ## In practice
 
@@ -31,8 +31,8 @@ $ git add deploy.py .env
 $ nosecrets scan --staged
 .env:2:31 [HIGH] Postgres Connection URI (postgres-connection-uri) nsi_31013ade6422
   preview: Tr0...
-deploy.py:3:17 [CRITICAL] GitHub Personal Access Token (github-pat) nsi_5e31772c2cb9
-  preview: ghp_...PeXq
+deploy.py:3:17 [CRITICAL] GitHub Personal Access Token (github-pat) nsi_9389b3e49ed1
+  preview: ghp_...3MDK
 $ echo $?
 1
 ```
@@ -43,12 +43,12 @@ The commit stops (exit status 1). The report names file, line, rule and a masked
 
 ```text
 $ nosecrets scan --tracked
-legacy/import_users.py:2:17 [CRITICAL] GitHub Personal Access Token (github-pat) nsi_5e31772c2cb9
-  preview: ghp_...PeXq
-$ nosecrets ignore nsi_5e31772c2cb9 --path legacy/import_users.py
+legacy/import_users.py:2:17 [CRITICAL] GitHub Personal Access Token (github-pat) nsi_9389b3e49ed1
+  preview: ghp_...3MDK
+$ nosecrets ignore nsi_9389b3e49ed1 --path legacy/import_users.py
 Added ignore entry to .nosecretsignore
 $ cat .nosecretsignore
-nsi_5e31772c2cb9:legacy/import_users.py
+nsi_9389b3e49ed1:legacy/import_users.py
 $ nosecrets scan --tracked
 No secrets found
 ```
@@ -76,6 +76,10 @@ deploy.sh:2:24 [HIGH] Acme service token (acme-service-token) nsi_a7570523585c
 
 ### More
 
+- [A coding agent wants to commit](https://casoon.github.io/nosecrets/showcase/coding-agent/): `nosecrets hook claude-code` blocks the call.
+- [One hook for the whole team](https://casoon.github.io/nosecrets/showcase/git-hooks/): husky, lefthook, pre-commit or prek.
+- [Findings in GitHub code scanning](https://casoon.github.io/nosecrets/showcase/code-scanning/): `--format sarif` in a workflow.
+- [A token behind base64](https://casoon.github.io/nosecrets/showcase/base64/): the values of a Kubernetes `Secret`.
 - [Exceptions on purpose](https://casoon.github.io/nosecrets/showcase/exceptions/): inline `@nsi` marker, ignored paths, allowed values.
 - [A token no rule knows](https://casoon.github.io/nosecrets/showcase/entropy/): the entropy check.
 - [Machine-readable output](https://casoon.github.io/nosecrets/showcase/json/): `--format json`.
@@ -213,7 +217,7 @@ patterns = [
 | `min_length` | `20` | Minimum token length to consider |
 | `threshold` | `4.2` | Shannon entropy threshold (bits per char) |
 | `require_context` | `true` | Only flag tokens near secret-related variable names (`secret`, `token`, `key`, `auth`, `password`, etc.) |
-| `word_filter` | `true` | Skip candidates in which common English and programming words cover at least half of the characters (`getUserAuthenticationTokenFromRequest`, `MAX_CONNECTION_RETRY_TIMEOUT`) |
+| `word_filter` | `true` | Skip candidates in which common English and programming words cover at least half of the characters (`getUserAuthenticationTokenFromRequest`, `MAX_CONNECTION_RETRY_TIMEOUT`); also applies to the rules `generic-api-key` and `generic-secret` |
 
 When `require_context` is `true` (default), only tokens found near variable names like `SECRET_KEY`, `AUTH_TOKEN`, `password`, etc. are flagged. This dramatically reduces false positives.
 
@@ -276,7 +280,7 @@ installed `nosecrets` binary:
 ```yaml
 repos:
   - repo: https://github.com/casoon/nosecrets
-    rev: v0.5.2 # a release tag
+    rev: v0.6.0 # a release tag
     hooks:
       - id: nosecrets-system
 ```

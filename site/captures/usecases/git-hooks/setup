@@ -1,0 +1,4 @@
+chmod +x .husky/pre-commit
+git config core.hooksPath .husky
+git config user.name dev
+git config user.email dev@example.com

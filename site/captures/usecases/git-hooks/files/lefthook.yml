@@ -1,0 +1,4 @@
+pre-commit:
+  commands:
+    nosecrets:
+      run: nosecrets scan --staged

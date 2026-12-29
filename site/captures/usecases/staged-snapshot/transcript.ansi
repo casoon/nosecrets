@@ -3,5 +3,5 @@
 [2m$[0m cat config.py
 API_URL = "https://api.acme.example"
 [2m$[0m nosecrets scan --staged
-config.py:2:17 [[1m[31mCRITICAL[0m] GitHub Personal Access Token (github-pat) [2mnsi_5e31772c2cb9[0m
-  preview: [2mghp_...PeXq[0m
+config.py:2:17 [[1m[31mCRITICAL[0m] GitHub Personal Access Token (github-pat) [2mnsi_9389b3e49ed1[0m
+  preview: [2mghp_...3MDK[0m

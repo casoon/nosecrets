@@ -9,7 +9,7 @@ keywords = ["postgres", "postgresql"]
 capture = 1
 
 [rule.allow]
-patterns = ["(?i)example|changeme|password|your|test|^x{3,}$", "^\\$\\{?[A-Z0-9_]+\\}?$"]
+patterns = ["(?i)example|changeme|password|your|(?:^|[^a-z0-9])test|^x{3,}$", "^\\$\\{?[A-Z0-9_]+\\}?$"]
 match_patterns = ['''(?i)@(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0|host\.docker\.internal|(?:[a-z0-9-]+\.)*example\.(?:com|org|net))(?::\d+)?(?:[/?,]|$)''']
 
 [[rule]]
@@ -21,7 +21,7 @@ keywords = ["mysql", "mariadb"]
 capture = 1
 
 [rule.allow]
-patterns = ["(?i)example|changeme|password|your|test|^x{3,}$", "^\\$\\{?[A-Z0-9_]+\\}?$"]
+patterns = ["(?i)example|changeme|password|your|(?:^|[^a-z0-9])test|^x{3,}$", "^\\$\\{?[A-Z0-9_]+\\}?$"]
 match_patterns = ['''(?i)@(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0|host\.docker\.internal|(?:[a-z0-9-]+\.)*example\.(?:com|org|net))(?::\d+)?(?:[/?,]|$)''']
 
 [[rule]]
@@ -33,7 +33,7 @@ keywords = ["mongodb", "mongo"]
 capture = 1
 
 [rule.allow]
-patterns = ["(?i)example|changeme|password|your|test|^x{3,}$", "^\\$\\{?[A-Z0-9_]+\\}?$"]
+patterns = ["(?i)example|changeme|password|your|(?:^|[^a-z0-9])test|^x{3,}$", "^\\$\\{?[A-Z0-9_]+\\}?$"]
 match_patterns = ['''(?i)@(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0|host\.docker\.internal|(?:[a-z0-9-]+\.)*example\.(?:com|org|net))(?::\d+)?(?:[/?,]|$)''']
 
 [[rule]]
@@ -45,7 +45,7 @@ keywords = ["redis", "rediss"]
 capture = 1
 
 [rule.allow]
-patterns = ["(?i)example|changeme|password|your|test|^x{3,}$", "^\\$\\{?[A-Z0-9_]+\\}?$"]
+patterns = ["(?i)example|changeme|password|your|(?:^|[^a-z0-9])test|^x{3,}$", "^\\$\\{?[A-Z0-9_]+\\}?$"]
 match_patterns = ['''(?i)@(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0|host\.docker\.internal|(?:[a-z0-9-]+\.)*example\.(?:com|org|net))(?::\d+)?(?:[/?,]|$)''']
 
 [[rule]]
@@ -57,7 +57,7 @@ keywords = ["mssql", "sqlserver"]
 capture = 1
 
 [rule.allow]
-patterns = ["(?i)example|changeme|password|your|test|^x{3,}$", "^\\$\\{?[A-Z0-9_]+\\}?$"]
+patterns = ["(?i)example|changeme|password|your|(?:^|[^a-z0-9])test|^x{3,}$", "^\\$\\{?[A-Z0-9_]+\\}?$"]
 match_patterns = ['''(?i)@(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0|host\.docker\.internal|(?:[a-z0-9-]+\.)*example\.(?:com|org|net))(?::\d+)?(?:[/?,]|$)''']
 
 [[rule]]
@@ -69,5 +69,5 @@ keywords = ["jdbc", "password"]
 capture = 1
 
 [rule.allow]
-patterns = ["(?i)example|changeme|password|your|test|^x{3,}$", "^\\$\\{?[A-Z0-9_]+\\}?$"]
+patterns = ["(?i)example|changeme|password|your|(?:^|[^a-z0-9])test|^x{3,}$", "^\\$\\{?[A-Z0-9_]+\\}?$"]
 match_patterns = ['''(?i)@(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0|host\.docker\.internal|(?:[a-z0-9-]+\.)*example\.(?:com|org|net))(?::\d+)?(?:[/?,]|$)''']

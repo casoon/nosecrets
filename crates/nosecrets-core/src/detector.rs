@@ -1,8 +1,9 @@
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use aho_corasick::{AhoCorasick, AhoCorasickBuilder};
 use globset::GlobSet;
@@ -12,9 +13,11 @@ use regex::Regex;
 use crate::entropy;
 use crate::error::{Error, Result};
 use crate::filter::{build_globset, normalize_path, DecodeConfig, EntropyConfig, Filter};
-use crate::git::{list_staged_blobs, list_tracked_blobs, load_git_blob_contents, GitBlob};
+use crate::git::{
+    list_staged_files, list_tracked_blobs, load_git_blob_contents, GitBlob, StagedFiles,
+};
 use crate::report::{fingerprint_secret, mask_secret, Finding};
-use crate::rules::{Rule, RuleAllow, RulePaths, RuleValidate, Severity};
+use crate::rules::{load_builtin_rules, Rule, RuleAllow, RulePaths, RuleValidate, Severity};
 
 pub struct Detector {
     rules: Arc<Vec<CompiledRule>>,
@@ -35,6 +38,12 @@ struct RegexHit {
 
 struct CompiledRule {
     rule: Rule,
+    /// Filled when the detector is built, except for built-in rules: those are compiled when
+    /// their keyword first occurs in a text, because compiling all of them dominates the start.
+    matchers: OnceLock<Matchers>,
+}
+
+struct Matchers {
     regex: Regex,
     allow_patterns: Vec<Regex>,
     allow_values: HashSet<String>,
@@ -60,35 +69,40 @@ impl Detector {
         filter: Filter,
         entropy_config: EntropyConfig,
     ) -> Result<Self> {
-        let mut compiled = Vec::with_capacity(rules.len());
+        Self::build(Vec::new(), rules, filter, entropy_config)
+    }
+
+    /// The built-in rules plus `extra` ones. Starts faster than passing the result of
+    /// [`load_builtin_rules`] to [`Detector::with_entropy`]: a built-in rule is compiled only
+    /// when its keyword occurs in a scanned text. Errors in `extra` are still reported here.
+    pub fn with_builtin_rules(
+        extra: Vec<Rule>,
+        filter: Filter,
+        entropy_config: EntropyConfig,
+    ) -> Result<Self> {
+        Self::build(load_builtin_rules()?, extra, filter, entropy_config)
+    }
+
+    fn build(
+        lazy: Vec<Rule>,
+        eager: Vec<Rule>,
+        filter: Filter,
+        entropy_config: EntropyConfig,
+    ) -> Result<Self> {
+        let mut compiled = Vec::with_capacity(lazy.len() + eager.len());
         let mut rule_ids = HashSet::new();
-        for rule in rules {
+        let lazy = lazy.into_iter().map(|rule| (rule, true));
+        let eager = eager.into_iter().map(|rule| (rule, false));
+        for (rule, is_lazy) in lazy.chain(eager) {
             if !rule_ids.insert(rule.id.clone()) {
                 return Err(Error::DuplicateRule(rule.id));
             }
-            let regex = Regex::new(&rule.pattern).map_err(|source| {
-                Error::regex(format!("invalid regex for rule {}", rule.id), source)
-            })?;
-            if rule.capture >= regex.captures_len() {
-                return Err(Error::MissingCapture {
-                    id: rule.id,
-                    capture: rule.capture,
-                });
-            }
-            let (allow_patterns, allow_values, allow_match_patterns) =
-                compile_rule_allow(rule.allow.as_ref())?;
-            let (include_paths, exclude_paths) = compile_rule_paths(rule.paths.as_ref())?;
-            let charset_regex = compile_charset(rule.validate.as_ref())?;
-            compiled.push(CompiledRule {
-                rule,
-                regex,
-                allow_patterns,
-                allow_values,
-                allow_match_patterns,
-                include_paths,
-                exclude_paths,
-                charset_regex,
-            });
+            let matchers = if is_lazy {
+                OnceLock::new()
+            } else {
+                OnceLock::from(Matchers::compile(&rule)?)
+            };
+            compiled.push(CompiledRule { rule, matchers });
         }
         let compiled = Arc::new(compiled);
         let prefilter = Prefilter::new(&compiled)?;
@@ -139,8 +153,12 @@ impl Detector {
     }
 
     pub fn scan_staged_files(&self, repo_root: &Path) -> Result<Vec<Finding>> {
-        let files = list_staged_blobs(repo_root)?;
-        self.scan_git_blobs(repo_root, files)
+        self.scan_staged(repo_root, list_staged_files(repo_root)?)
+    }
+
+    /// Like [`Detector::scan_staged_files`] for files already listed with [`list_staged_files`].
+    pub fn scan_staged(&self, repo_root: &Path, files: StagedFiles) -> Result<Vec<Finding>> {
+        self.scan_git_blobs(repo_root, files.0)
     }
 
     pub fn scan_tracked_files(&self, repo_root: &Path) -> Result<Vec<Finding>> {
@@ -184,10 +202,9 @@ impl Detector {
 
     fn scan_content(&self, root: &Path, path: &Path, content: &[u8]) -> Result<Vec<Finding>> {
         let rel_path = path.strip_prefix(root).unwrap_or(path);
-        if content.contains(&0) {
+        let Some(text) = decode_text(content) else {
             return Ok(Vec::new());
-        }
-        let text = String::from_utf8_lossy(content);
+        };
         let line_starts = build_line_starts(&text);
         let mut hits = Vec::new();
 
@@ -290,22 +307,28 @@ impl Detector {
         let mut matches = Vec::new();
         for &rule_idx in candidate_rules {
             let rule = &self.rules[rule_idx];
-            if !rule.applies_to_path(rel_path) {
+            let matchers = rule.matchers();
+            if !matchers.applies_to_path(rel_path) {
                 continue;
             }
-            for caps in rule.regex.captures_iter(text) {
+            let skips_words = self.entropy_config.word_filter
+                && rule.rule.allow.as_ref().is_some_and(|a| a.dictionary_words);
+            for caps in matchers.regex.captures_iter(text) {
                 let Some(matched) = caps.get(rule.rule.capture) else {
                     continue;
                 };
                 let secret = matched.as_str();
                 let whole = caps.get(0).map_or(secret, |m| m.as_str());
-                if rule.allows_match(whole) {
+                if matchers.allows_match(whole) {
                     continue;
                 }
-                if !validate_secret(&rule.rule.validate, rule.charset_regex.as_ref(), secret) {
+                if !validate_secret(&rule.rule.validate, matchers.charset_regex.as_ref(), secret) {
                     continue;
                 }
-                if rule.is_allowed(secret) || self.filter.is_value_allowed(secret) {
+                if matchers.is_allowed(secret) || self.filter.is_value_allowed(secret) {
+                    continue;
+                }
+                if skips_words && entropy::is_mostly_dictionary_words(secret) {
                     continue;
                 }
                 matches.push((rule_idx, matched.start(), matched.end(), secret));
@@ -429,6 +452,39 @@ impl Detector {
 }
 
 impl CompiledRule {
+    fn matchers(&self) -> &Matchers {
+        self.matchers.get_or_init(|| {
+            Matchers::compile(&self.rule).expect("only built-in rules, which the tests compile")
+        })
+    }
+}
+
+impl Matchers {
+    fn compile(rule: &Rule) -> Result<Self> {
+        let regex = Regex::new(&rule.pattern).map_err(|source| {
+            Error::regex(format!("invalid regex for rule {}", rule.id), source)
+        })?;
+        if rule.capture >= regex.captures_len() {
+            return Err(Error::MissingCapture {
+                id: rule.id.clone(),
+                capture: rule.capture,
+            });
+        }
+        let (allow_patterns, allow_values, allow_match_patterns) =
+            compile_rule_allow(rule.allow.as_ref())?;
+        let (include_paths, exclude_paths) = compile_rule_paths(rule.paths.as_ref())?;
+        let charset_regex = compile_charset(rule.validate.as_ref())?;
+        Ok(Self {
+            regex,
+            allow_patterns,
+            allow_values,
+            allow_match_patterns,
+            include_paths,
+            exclude_paths,
+            charset_regex,
+        })
+    }
+
     fn applies_to_path(&self, path: &Path) -> bool {
         let normalized = normalize_path(path);
         if let Some(include) = &self.include_paths {
@@ -734,6 +790,22 @@ fn decode_base64(token: &[u8]) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
+/// Returns the content as text, or `None` for binary data. UTF-16 is recognised by its byte order
+/// mark, which Windows tools write.
+fn decode_text(content: &[u8]) -> Option<Cow<'_, str>> {
+    let utf16 = |unit: fn([u8; 2]) -> u16| {
+        let pairs = content[2..].as_chunks::<2>().0;
+        let units: Vec<u16> = pairs.iter().map(|pair| unit(*pair)).collect();
+        Cow::Owned(String::from_utf16_lossy(&units))
+    };
+    let text = match content {
+        [0xFF, 0xFE, ..] => utf16(u16::from_le_bytes),
+        [0xFE, 0xFF, ..] => utf16(u16::from_be_bytes),
+        _ => String::from_utf8_lossy(content),
+    };
+    (!text.contains('\0')).then_some(text)
+}
+
 fn build_line_starts(text: &str) -> Vec<usize> {
     let mut starts = vec![0];
     for (idx, byte) in text.as_bytes().iter().enumerate() {
@@ -827,6 +899,32 @@ mod tests {
     }
 
     #[test]
+    fn utf16_files_are_scanned_and_binary_files_are_not() {
+        let units: Vec<u16> = "a\nkey secret_ABC123\n".encode_utf16().collect();
+        let little: Vec<u8> = units.iter().flat_map(|unit| unit.to_le_bytes()).collect();
+        let big: Vec<u8> = units.iter().flat_map(|unit| unit.to_be_bytes()).collect();
+        let filter = Filter::from_config(None, Vec::new()).expect("filter");
+        let detector =
+            Detector::new(vec![base_rule(r"(secret_[A-Z0-9]{6})")], filter).expect("detector");
+        let scan = |content: &[u8]| {
+            detector
+                .scan_content(Path::new("/r"), Path::new("/r/a.ps1"), content)
+                .expect("scan")
+        };
+        for content in [
+            [&[0xFF, 0xFE], &little[..]].concat(),
+            [&[0xFE, 0xFF], &big[..]].concat(),
+        ] {
+            let findings = scan(&content);
+            assert_eq!(findings.len(), 1);
+            assert_eq!((findings[0].line, findings[0].column), (2, 5));
+        }
+        assert!(scan(b"secret_ABC123\0").is_empty());
+        // UTF-32 starts with the same two bytes as UTF-16.
+        assert!(scan(b"\xFF\xFE\0\0s\0\0\0").is_empty());
+    }
+
+    #[test]
     fn staged_scan_reads_the_index_instead_of_the_worktree() {
         let dir = tempdir().expect("tempdir");
         let root = dir.path();
@@ -843,6 +941,37 @@ mod tests {
 
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].path, "config.txt");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn staged_scan_covers_a_symlink_replaced_by_a_file() {
+        let dir = tempdir().expect("tempdir");
+        let root = dir.path();
+        git(root, &["init", "-q"]);
+        let path = root.join("config.txt");
+        std::os::unix::fs::symlink("elsewhere", &path).expect("symlink");
+        git(root, &["add", "config.txt"]);
+        git(
+            root,
+            &[
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "-qm",
+                "initial",
+            ],
+        );
+        fs::remove_file(&path).expect("remove symlink");
+        fs::write(&path, "secret_ABC123\n").expect("write file");
+        git(root, &["add", "config.txt"]);
+
+        let filter = Filter::from_config(None, Vec::new()).expect("filter");
+        let detector =
+            Detector::new(vec![base_rule(r"(secret_[A-Z0-9]{6})")], filter).expect("detector");
+        assert_eq!(detector.scan_staged_files(root).expect("scan").len(), 1);
     }
 
     #[test]
@@ -1066,6 +1195,7 @@ mod tests {
             patterns: vec!["ALLOW$".to_string()],
             values: Vec::new(),
             match_patterns: Vec::new(),
+            ..RuleAllow::default()
         });
         let filter = Filter::from_config(None, Vec::new()).expect("filter");
         let detector = Detector::new(vec![rule], filter).expect("detector");

@@ -33,7 +33,7 @@ fn stderr(output: &Output) -> String {
 
 /// A fake GitHub token, assembled at runtime so the source file holds no match.
 fn fake_token() -> String {
-    ["ghp_", "1234567890abcdefghijklmnopqrstuvwxyz"].concat()
+    ["ghp_", "1234567890abcdefghijklmnopqrst", "0Aa0ZU"].concat()
 }
 
 fn dir_with_finding() -> TempDir {
@@ -110,6 +110,127 @@ fn missing_path_is_an_error() {
 }
 
 #[test]
+fn paths_are_relative_to_the_current_directory() {
+    let dir = git_repo();
+    let sub = dir.path().join("sub");
+    // `src` also exists at the root, where it is clean.
+    fs::create_dir_all(dir.path().join("src")).expect("create dir");
+    fs::create_dir_all(sub.join("src")).expect("create dir");
+    fs::create_dir_all(sub.join("other")).expect("create dir");
+    fs::write(dir.path().join("src/app.py"), "print(1)\n").expect("write");
+    fs::write(
+        sub.join("src/app.py"),
+        format!("token = \"{}\"\n", fake_token()),
+    )
+    .expect("write");
+
+    for (cwd, path) in [
+        (sub.clone(), "src"),
+        (sub.clone(), "src/app.py"),
+        (sub.clone(), "."),
+        (sub.join("other"), "../src"),
+        (dir.path().to_path_buf(), "sub"),
+    ] {
+        // Not through `nosecrets`, which keeps Git from finding a repository above `cwd`.
+        let output = Command::new(env!("CARGO_BIN_EXE_nosecrets"))
+            .args(["scan", "--format", "json", path])
+            .current_dir(&cwd)
+            .output()
+            .expect("run nosecrets");
+        assert_eq!(output.status.code(), Some(EXIT_FINDINGS), "{path}");
+        let findings: serde_json::Value =
+            serde_json::from_slice(&output.stdout).expect("valid json");
+        assert_eq!(findings[0]["path"], "sub/src/app.py", "{path}");
+    }
+    let clean = nosecrets(dir.path(), &["scan", "src"]);
+    assert_eq!(clean.status.code(), Some(EXIT_OK));
+}
+
+/// Runs a scan with `--interactive` and answers the first question with `answer`.
+fn interactive_scan(dir: &Path, answer: &str, args: &[&str]) -> Output {
+    use std::io::Write;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_nosecrets"))
+        .args(["scan", "--interactive"])
+        .args(args)
+        .current_dir(dir)
+        .env(
+            "GIT_CEILING_DIRECTORIES",
+            dir.parent().expect("temp dir has a parent"),
+        )
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawn nosecrets");
+    child
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(format!("{answer}\n").as_bytes())
+        .expect("write stdin");
+    child.wait_with_output().expect("wait")
+}
+
+#[test]
+fn interactive_questions_do_not_mix_with_the_report() {
+    let dir = dir_with_finding();
+    let output = interactive_scan(dir.path(), "n", &["--format", "json", "."]);
+    assert_eq!(output.status.code(), Some(EXIT_FINDINGS));
+    let findings: serde_json::Value = serde_json::from_slice(&output.stdout).expect("valid json");
+    assert_eq!(findings[0]["rule_id"], "github-pat");
+    assert!(stderr(&output).contains("Ignore this finding?"));
+}
+
+#[test]
+fn ignored_file_names_may_contain_glob_characters() {
+    for name in ["[slug].astro", "[user-id].astro", "[[...rest]].tsx"] {
+        let write_page = || {
+            let dir = tempdir().expect("tempdir");
+            fs::write(dir.path().join(name), format!("{}\n", fake_token())).expect("write");
+            dir
+        };
+        let interactive = write_page();
+        let output = interactive_scan(interactive.path(), "y", &["."]);
+        assert_eq!(output.status.code(), Some(EXIT_OK), "{name}");
+
+        let by_path = write_page();
+        let json = nosecrets(by_path.path(), &["scan", "--format", "json", "."]);
+        let findings: serde_json::Value = serde_json::from_slice(&json.stdout).expect("json");
+        let fingerprint = findings[0]["fingerprint"].as_str().expect("fingerprint");
+        nosecrets(by_path.path(), &["ignore", fingerprint, "--path", name]);
+
+        for dir in [interactive, by_path] {
+            let output = nosecrets(dir.path(), &["scan", "."]);
+            assert_eq!(
+                output.status.code(),
+                Some(EXIT_OK),
+                "{name}: {}",
+                stderr(&output)
+            );
+        }
+    }
+}
+
+#[test]
+fn ignore_appends_a_separate_line_and_rejects_other_text() {
+    let dir = tempdir().expect("tempdir");
+    let path = dir.path().join(".nosecretsignore");
+    fs::write(&path, "nsi_aaaaaaaaaaaa").expect("write");
+    for entry in ["nsi_bbbbbbbbbbbb", "nsi_cccccccccccc:src/**"] {
+        let output = nosecrets(dir.path(), &["ignore", entry]);
+        assert_eq!(output.status.code(), Some(EXIT_OK));
+    }
+    let expected = "nsi_aaaaaaaaaaaa\nnsi_bbbbbbbbbbbb\nnsi_cccccccccccc:src/**\n";
+    assert_eq!(fs::read_to_string(&path).expect("read"), expected);
+
+    for text in ["garbage", "nsi_123", "nsi_BBBBBBBBBBBB"] {
+        let output = nosecrets(dir.path(), &["ignore", text]);
+        assert_eq!(output.status.code(), Some(EXIT_ERROR), "{text}");
+    }
+    assert_eq!(fs::read_to_string(&path).expect("read"), expected);
+}
+
+#[test]
 fn invalid_config_is_an_error_even_with_dry_run() {
     let dir = dir_with_finding();
     fs::write(
@@ -157,6 +278,42 @@ fn git_repo() -> TempDir {
     let dir = tempdir().expect("tempdir");
     git(dir.path(), &["init", "-q"]);
     dir
+}
+
+#[test]
+fn staged_scan_covers_the_whole_repository_from_a_subdirectory() {
+    let repo = git_repo();
+    // Makes `git diff` leave out everything outside the current directory.
+    git(repo.path(), &["config", "diff.relative", "true"]);
+    fs::create_dir(repo.path().join("sub")).expect("mkdir");
+    fs::write(repo.path().join("config.py"), fake_token()).expect("write");
+    git(repo.path(), &["add", "-A"]);
+
+    let output = Command::new(env!("CARGO_BIN_EXE_nosecrets"))
+        .args(["scan", "--staged"])
+        .current_dir(repo.path().join("sub"))
+        .output()
+        .expect("run nosecrets");
+    assert_eq!(output.status.code(), Some(EXIT_FINDINGS));
+    assert!(
+        stdout(&output).contains("config.py:1:1"),
+        "{}",
+        stdout(&output)
+    );
+}
+
+#[test]
+fn broken_custom_rule_is_an_error_even_if_its_keyword_never_occurs() {
+    let dir = tempdir().expect("tempdir");
+    fs::write(
+        dir.path().join("rules.toml"),
+        "[[rule]]\nid = \"broken\"\nname = \"Broken\"\nseverity = \"high\"\n\
+         pattern = \"(unclosed\"\nkeywords = [\"neverthere\"]\n",
+    )
+    .expect("write");
+    let output = nosecrets(dir.path(), &["scan", "--rules", "rules.toml", "."]);
+    assert_eq!(output.status.code(), Some(EXIT_ERROR));
+    assert!(stderr(&output).contains("broken"), "{}", stderr(&output));
 }
 
 fn hook(dir: &Path, input: &str) -> Output {
@@ -353,6 +510,62 @@ fn hook_scans_unstaged_changes_for_commit_all() {
     for command in ["git commit -am x", "git commit --all -m x"] {
         let output = hook(dir.path(), &bash_input(dir.path(), command));
         assert_blocked(&output);
+    }
+}
+
+#[test]
+fn hook_scans_the_paths_given_to_commit() {
+    let dir = git_repo();
+    let clean = "token = \"none\"\n";
+    for name in ["config.py", "other.py"] {
+        fs::write(dir.path().join(name), clean).expect("write");
+    }
+    git(dir.path(), &["add", "."]);
+    git(
+        dir.path(),
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.com",
+            "commit",
+            "-qm",
+            "init",
+        ],
+    );
+    fs::write(
+        dir.path().join("config.py"),
+        format!("token = \"{}\"\n", fake_token()),
+    )
+    .expect("write");
+
+    for command in [
+        "git commit -m x config.py",
+        "git commit -m x -- config.py",
+        "git commit -m x \"$FILE\" /outside",
+    ] {
+        assert_blocked(&hook(dir.path(), &bash_input(dir.path(), command)));
+    }
+    let output = hook(
+        dir.path(),
+        &bash_input(dir.path(), "git commit -m x other.py"),
+    );
+    assert_eq!(output.status.code(), Some(EXIT_OK), "{}", stderr(&output));
+}
+
+#[test]
+fn hook_scans_ignored_files_only_when_they_are_added_by_force() {
+    let dir = git_repo();
+    fs::write(dir.path().join(".gitignore"), ".env\n").expect("write");
+    fs::write(dir.path().join(".env"), format!("TOKEN={}\n", fake_token())).expect("write");
+    let forced = "git add -f .env && git commit -m x";
+    assert_blocked(&hook(dir.path(), &bash_input(dir.path(), forced)));
+    for command in [
+        "git add . && git commit -m x",
+        "git add -f .gitignore && git commit -m x",
+    ] {
+        let output = hook(dir.path(), &bash_input(dir.path(), command));
+        assert_eq!(output.status.code(), Some(EXIT_OK), "{}", stderr(&output));
     }
 }
 

@@ -3,7 +3,8 @@
 #
 #   curl --proto '=https' --tlsv1.2 -LsSf https://github.com/casoon/nosecrets/releases/latest/download/nosecrets-cli-installer.sh | sh
 #
-# NOSECRETS_VERSION (or VERSION) pins a release, e.g. 0.6.0 or v0.6.0 (default: latest).
+# NOSECRETS_VERSION (or VERSION) pins a release newer than 0.6.0, the last one without this
+# installer (default: latest).
 # NOSECRETS_INSTALL_DIR installs into another directory without touching PATH.
 # Without it, a nosecrets already on PATH in a writable directory is replaced in place.
 set -eu

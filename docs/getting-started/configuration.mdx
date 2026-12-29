@@ -40,6 +40,10 @@ the high-entropy detector. With `require_context = true`, entropy candidates mus
 such as `secret`, `token`, `key`, `auth` or `password`. With `word_filter = true` (default),
 candidates in which common English and programming words cover at least half of the characters, such as
 `getUserAuthenticationTokenFromRequest` or `MAX_CONNECTION_RETRY_TIMEOUT`, are not reported.
+The same filter applies to the rules `generic-api-key` and `generic-secret`, also with
+`enabled = false`; `word_filter = false` turns it off everywhere. It does not apply to passwords,
+because people choose passwords made of words. A secret that consists of words, such as
+`acme-production-secret`, is therefore not reported.
 Interpolation like `${VAR}`, access like `os.environ["X"]` and generic types like
 `Promise<Foo<boolean>>` are skipped as well; a literal token next to them is still reported.
 

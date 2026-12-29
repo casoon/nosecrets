@@ -1,5 +1,7 @@
 # Code Platform & Communication Secrets
 
+# The last six characters of ghp_ and gho_ tokens are a checksum of the 30 before them:
+# https://github.blog/engineering/platform-security/behind-githubs-new-authentication-token-formats/
 [[rule]]
 id = "github-pat"
 name = "GitHub Personal Access Token"
@@ -12,6 +14,7 @@ capture = 1
 prefix = ["ghp_"]
 charset = "A-Za-z0-9_"
 min_length = 40
+checksum = "crc32-base62-suffix6"
 
 [[rule]]
 id = "github-fine-grained-pat"
@@ -38,10 +41,12 @@ capture = 1
 prefix = ["gho_"]
 charset = "A-Za-z0-9_"
 length = 40
+checksum = "crc32-base62-suffix6"
 
 # ghu_ user tokens are 40 characters. ghs_ installation tokens were 40 characters and became
 # JWT-style (about 520 characters, with `_` and `.`) in October 2026; GitHub documents no
-# alphabet or length for the new form, so ghs_ is matched loosely.
+# alphabet or length for the new form, so ghs_ is matched loosely. It documents no checksum for it
+# either, so this rule does not verify one: that would drop every new ghs_ token.
 [[rule]]
 id = "github-app"
 name = "GitHub App Token"
@@ -59,7 +64,7 @@ min_length = 40
 id = "gitlab-pat"
 name = "GitLab Personal Access Token"
 severity = "critical"
-pattern = '''\b(glpat-[A-Za-z0-9_-]{20})\b'''
+pattern = '''\b(glpat-[A-Za-z0-9_-]{20})(?:[^A-Za-z0-9_-]|$)'''
 keywords = ["glpat-"]
 capture = 1
 

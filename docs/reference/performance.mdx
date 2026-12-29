@@ -14,8 +14,8 @@ commands a user runs with [hyperfine](https://github.com/sharkdp/hyperfine):
 
 - **`nosecrets --version`** is the cost of starting the process.
 - **`scan --staged` with nothing staged** is the fixed cost every commit pays before the first byte
-  is read: loading the configuration, compiling the regular expressions of all rules and asking Git
-  what is staged.
+  is read: loading the configuration, preparing the rules and asking Git where the repository is
+  and what is staged.
 - **`scan --staged` with 10 changed files** is a typical commit.
 - **`scan --tracked`** checks the whole repository once, as when adopting nosecrets.
 - **`scan .`** checks the working tree.
@@ -26,23 +26,22 @@ fake secrets. The planted tokens are assembled at run time and match no real acc
 
 ## Results
 
-nosecrets 0.4.0, hyperfine 2.0.0; Apple M4 Pro, 14 cores, Darwin 27.2.0; load average at start 28.91.
-Repository: 2000 files, about 20 MB, 20 planted fake secrets; 50 runs per command after 5 warm-up runs.
+Built from the repository after nosecrets 0.5.3, hyperfine 2.0.0; Apple M4 Pro, 14 cores, Darwin 27.3.0;
+load average at start 11.48. Repository: 2000 files, about 20 MB, 20 planted fake secrets; 50 runs per
+command after 5 warm-up runs.
 
 | Command | Median | Mean | Std. dev. | Min | Max |
 |---|---|---|---|---|---|
-| `nosecrets --version` | 2.3 ms | 2.3 ms | 0.2 ms | 2.0 ms | 2.7 ms |
-| `scan --staged`, nothing staged (fixed cost per commit) | 40.7 ms | 40.7 ms | 1.4 ms | 37.9 ms | 43.9 ms |
-| `scan --staged`, 10 changed files | 64.3 ms | 64.4 ms | 2.7 ms | 60.6 ms | 74.8 ms |
-| `scan --tracked`, whole repository | 298.3 ms | 300.2 ms | 16.5 ms | 277.7 ms | 341.4 ms |
-| `scan .`, working tree | 89.0 ms | 91.3 ms | 18.7 ms | 74.2 ms | 197.6 ms |
+| `nosecrets --version` | 1.6 ms | 1.6 ms | 0.1 ms | 1.5 ms | 1.8 ms |
+| `scan --staged`, nothing staged (fixed cost per commit) | 12.1 ms | 12.2 ms | 0.4 ms | 11.3 ms | 13.2 ms |
+| `scan --staged`, 10 changed files | 30.6 ms | 30.6 ms | 1.0 ms | 28.3 ms | 33.3 ms |
+| `scan --tracked`, whole repository | 257.3 ms | 259.1 ms | 7.3 ms | 248.9 ms | 287.3 ms |
+| `scan .`, working tree | 86.5 ms | 87.1 ms | 2.5 ms | 83.8 ms | 98.0 ms |
 
-Two consecutive runs gave medians within 2 % of each other for the staged and tracked scans.
-`scan .` (77 and 89 ms) and the process start (2.0 and 2.3 ms) varied more. Both runs were made on
-a machine that was not idle (load average about 30, see above); on a quiet machine the figures
-are lower and steadier.
+Two consecutive runs gave medians within 2 % of each other for every command. The machine was in
+light use (load average about 12 on 14 cores).
 
-A typical commit, 10 changed files, takes about 64 ms here, of which about 40 ms is the fixed cost.
+A typical commit, 10 changed files, takes about 31 ms here, of which about 12 ms is the fixed cost.
 
 These numbers describe the machine named above and nothing else. A busy machine, a cold disk cache
 or a slower disk changes them; the median is the figure to compare, the maximum shows how much a
@@ -51,16 +50,60 @@ single run can stray.
 ## Where the time goes
 
 A commit costs a fixed amount plus time that grows with what the commit changes. The fixed part is
-mostly compiling the regular expressions of the built-in rules, which happens once per process
-and took about 15 ms when measured on its own, and starting Git twice (finding the repository
-and listing the staged files), about 8 and 10 ms each here. The part that grows is reading and scanning the staged
-files, which runs in parallel across files.
+mostly starting Git twice, to find the repository and to list the staged files, at about 10 ms each
+here; the two run at the same time. A built-in rule is compiled only when one of its keywords occurs in
+a scanned file, so rules that have nothing to do with a commit cost next to nothing. The part that
+grows is reading and scanning the staged files, which runs in parallel across files, and compiling
+the rules their content calls for.
+
+## Compared with other scanners
+
+`scripts/bench-compare.sh` scans the same synthetic repository with gitleaks, Betterleaks and
+TruffleHog. It counts what each tool finds before it looks at the time, because a scanner that
+finds less is not faster.
+
+nosecrets built from the repository after 0.5.3, gitleaks 8.30.1, Betterleaks 2.0.3, TruffleHog 3.101.0,
+hyperfine 2.0.0; Apple M4 Pro, 14 cores, Darwin 27.3.0; load average about 12 at the start and 16 at the end.
+50 runs per command after 5 warm-up runs; a run directly before gave medians within 5 %.
+
+**A commit with 10 staged files**, 5 of them with a planted token. Each tool runs the command its
+project publishes as a pre-commit hook:
+
+| Tool | Planted tokens found | Other findings | Median | Factor | Peak memory |
+|---|---|---|---|---|---|
+| nosecrets | 5 of 5 | 0 | 32.4 ms | 1.0 | 9 MiB |
+| Betterleaks | 5 of 5 | 0 | 54.0 ms | 1.7 | 51 MiB |
+| gitleaks | 5 of 5 | 0 | 223.0 ms | 6.9 | 67 MiB |
+| TruffleHog | 5 of 5 | 0 | 571.3 ms | 17.6 | 150 MiB |
+
+**All 2,000 files**, in a copy without `.git`:
+
+| Tool | Planted tokens found | Other findings | Median | Factor | Peak memory |
+|---|---|---|---|---|---|
+| nosecrets | 20 of 20 | 0 | 87.5 ms | 1.0 | 38 MiB |
+| Betterleaks | 20 of 20 | 0 | 181.4 ms | 2.1 | 94 MiB |
+| TruffleHog | 20 of 20 | 1 | 600.9 ms | 6.9 | 202 MiB |
+| gitleaks | 20 of 20 | 0 | 2658.8 ms | 30.4 | 96 MiB |
+
+What the tables do not say:
+
+- **Detection quality in general.** All planted secrets are GitHub tokens in generated text. The
+  tools differ in how many formats they know; TruffleHog, for one, has far more detectors.
+- **An unbiased false-positive rate.** The first run of this comparison showed 307 false positives of
+  nosecrets, all from one rule. That rule was corrected before the run shown here.
+- **The same work per commit.** nosecrets reads the complete staged files, the other three only the
+  changed lines.
+- **What the others do beyond a commit.** They also scan the Git history, and TruffleHog and
+  Betterleaks can ask the provider whether a token is valid. nosecrets does neither. For this
+  comparison TruffleHog ran with `--no-verification` and `--no-update`, so that no tool used the network;
+  everything else is the default configuration.
 
 ## Run it yourself
 
 ```sh
 brew install hyperfine   # or: cargo install hyperfine
 scripts/bench.sh
+scripts/bench-compare.sh # skips the scanners that are not installed
 ```
 
 `BENCH_RUNS` (default 50) and `BENCH_FILES` (default 2000) change the size of the run. The script

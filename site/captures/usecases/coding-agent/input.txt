@@ -1,0 +1,31 @@
+# .claude/settings.json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [{ "type": "command", "command": "nosecrets hook claude-code" }]
+      }
+    ]
+  }
+}
+
+# call.json
+{
+  "tool_name": "Bash",
+  "tool_input": { "command": "git add deploy.py && git commit -m 'Add deploy script'" },
+  "cwd": "."
+}
+
+# deploy.py
+import requests
+
+GITHUB_TOKEN = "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"
+
+def release(version):
+    return requests.post(
+        "https://api.github.com/repos/acme/app/releases",
+        headers={"Authorization": f"token {GITHUB_TOKEN}"},
+        json={"tag_name": version},
+    )
+

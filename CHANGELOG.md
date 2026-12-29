@@ -13,8 +13,56 @@ All notable changes to this project are documented in this file. The format foll
 
 - **Install:** the installer puts `nosecrets` into `~/.local/bin` instead of `/usr/local/bin`; `NOSECRETS_CLI_UNMANAGED_INSTALL` chooses another directory. `install.sh` runs the release installer and replaces an existing writable `nosecrets` in place; `NOSECRETS_INSTALL_DIR` still works.
 - **Release:** releases are built with dist: archives are named `nosecrets-cli-<target>` and hold a folder with the binary, `sha256.sum` replaces `SHA256SUMS`, and an SBOM and build provenance cover every release file.
-- **Pages:** the project site uses the current shared theme (0.27.0).
+
+## [0.6.0] - 2026-12-29
+
+### Breaking
+
+- **Library:** `RuleAllow` in `nosecrets-core` has the new public field `dictionary_words`; code that lists all fields needs `..RuleAllow::default()`. Rule files are not affected.
+- **Rules:** the fingerprint of a private key covers the key itself, not only its header line, so ignoring one key no longer ignores every key of the same type. Existing `.nosecretsignore` entries for private keys have to be added again.
+
+### Added
+
+- **Library:** `nosecrets-core` exports `Detector::with_builtin_rules`, `Detector::scan_staged`, `list_staged_files`, `StagedFiles` and `escape_glob`.
+- **Rules:** `allow.dictionary_words` makes a custom rule skip values made mostly of common words. Details: [Custom rules](https://casoon.github.io/nosecrets/docs/reference/custom-rules/).
+
+### Changed
+
+- **CLI:** `nosecrets scan --staged` starts faster: built-in rules are compiled only when their keyword occurs, and Git lists the staged files while the scan is prepared. Measurements: [Performance](https://casoon.github.io/nosecrets/docs/reference/performance/).
+- **Pages:** the project site uses the current shared theme (0.30.4).
+- **Rules:** the rules for generic API keys and secrets skip values made mostly of common words, such as `getConfigurationApiKeyFromEnvironment()` or `your-webhook-secret`. `[entropy] word_filter = false` turns this off. Details: [Configuration](https://casoon.github.io/nosecrets/docs/getting-started/configuration/).
+- **Rules:** GitHub tokens with the prefix `ghp_` or `gho_` are reported only if their built-in checksum is valid, so made-up examples no longer count as critical. Details: [How it works](https://casoon.github.io/nosecrets/docs/concepts/how-it-works/).
+
+### Fixed
+
+- **Agents:** `nosecrets hook claude-code` also checks `git commit <path>`, ignored files staged with `git add -f`, and commits behind shell keywords or wrappers such as `then`, `env` and `command`. Details: [Coding agents](https://casoon.github.io/nosecrets/docs/guides/coding-agents/).
+- **CLI:** `nosecrets scan <path>` resolves the path from the current directory. In a subdirectory it used the repository root before, and so scanned another folder or failed.
+- **CLI:** entries in `.nosecretsignore` work for file names with glob characters such as `[slug].astro`, a new entry always starts on its own line, and `nosecrets ignore` rejects text that is not a fingerprint.
+- **CLI:** `scan --interactive` asks on standard error, so `--format json` and `--format sarif` print valid output.
+- **Docs:** the command for another install directory sets `NOSECRETS_INSTALL_DIR` for the installer; before, only `curl` saw it.
+- **Entropy:** a stray quote, such as the apostrophe in `don't`, or an empty string no longer hides tokens in the lines after it, and an unclosed quote no longer makes the scan of a long line slow.
+- **npm:** the wrapper exits with an error when the binary is terminated by a signal, for example after a crash; it reported success before.
+- **Rules:** encrypted PEM keys and PGP private key blocks are detected.
+- **Rules:** passwords are found without quotes (`.env`, YAML, properties files) and under quoted keys (JSON), API keys and secrets under quoted keys. Unquoted values and values of quoted keys need a digit, so references, labels and translations are not reported.
+- **Rules:** Azure storage keys inside a connection string are detected.
+- **Rules:** Google, GitLab, Replicate, Heroku and Square tokens that end in `-` are detected, as are Cloudflare tokens under names such as `cf-api-token`; a database password that merely contains the letters `test` is no longer taken for a placeholder.
+- **Rules:** the Render rule no longer reports ordinary code such as `render_token_count = "…"`; the value has to be assigned to the key or token itself.
+- **Scanning:** UTF-16 files with a byte order mark, as Windows tools write them, are scanned instead of being skipped as binary.
+- **Scanning:** `--staged` covers a file that replaces a symbolic link.
+
+
+## [0.5.3] - 2026-12-16
+
+### Changed
+
+- **Crates:** dependencies are updated to their latest patch releases, among them `clap` 4.6.10, `regex` 1.13.2, `toml` 1.2.3 and `sha2` 0.11.3.
+- **Releases:** the build provenance attestation of the release binaries is created with `actions/attest-build-provenance` 4.2.2.
+- **Pages:** the project site uses the current shared theme (0.28.0).
 - **Pages:** the footer links the matching CASOON service page.
+
+### Security
+
+- **Crates:** `serde_json` is updated to 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659) and `serde` to 1.0.230, which replaces the yanked 1.0.229.
 
 
 ## [0.5.2] - 2026-11-14

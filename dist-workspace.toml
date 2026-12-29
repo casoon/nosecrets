@@ -23,13 +23,14 @@ github-attestations = true
 github-attestations-phase = "host"
 cargo-auditable = true
 cargo-cyclonedx = true
-# The plan job below waits for ci.yml; it must not run on pull requests.
+# The gate job below waits for ci.yml; it must not run on pull requests.
 pr-run-mode = "skip"
-# Before anything is built: ci.yml passed on the tagged commit, and the tag matches
-# Cargo.toml and packages/npm/package.json.
-plan-jobs = ["./release-gates"]
-# After the GitHub release exists: crates.io and npm (trusted publishing). The npm
-# package bundles the release archives, so it needs the release.
+# Runs beside the builds: ci.yml passed on the tagged commit, and the tag matches
+# Cargo.toml and packages/npm/package.json. Not a plan job: when one fails, the builds are
+# skipped, and dist's release job accepts skipped builds. As a build job, a failed gate stops it.
+local-artifacts-jobs = ["./release-gates"]
+# After the GitHub release exists, so after every build and the gate: crates.io and npm
+# (trusted publishing). The npm package bundles the release archives.
 publish-jobs = ["./publish-crates", "./publish-npm"]
 
 [dist.github-custom-runners]

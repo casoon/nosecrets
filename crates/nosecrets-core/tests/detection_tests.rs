@@ -1305,6 +1305,74 @@ fn detects_generic_keys_in_json() {
 }
 
 #[test]
+fn generic_rules_skip_values_made_of_words() {
+    let detector = create_detector();
+    let word_filter_off = create_detector_with_entropy(EntropyConfig {
+        word_filter: false,
+        ..EntropyConfig::default()
+    });
+    for (content, rule_id) in [
+        (
+            "const apiKey = getConfigurationApiKeyFromEnvironment();",
+            "generic-api-key",
+        ),
+        (
+            "client_secret = google_secret_manager_secret.db.id",
+            "generic-secret",
+        ),
+        ("secret: your-webhook-secret", "generic-secret"),
+        (
+            "JWT_SECRET=change-in-production-min-32-chars",
+            "generic-secret",
+        ),
+    ] {
+        assert!(
+            scan_named(&detector, "config", content).is_empty(),
+            "{content}"
+        );
+        assert_eq!(
+            scan_named(&word_filter_off, "config", content),
+            [rule_id],
+            "{content}"
+        );
+    }
+}
+
+#[test]
+fn word_filter_keeps_random_values_and_passwords() {
+    let detector = create_detector();
+    for (content, rule_id) in [
+        ("api_key = q7hd82kfm3x9wz5tb1nv", "generic-api-key"),
+        ("client_secret = q7hd82kfm3x9wz5t", "generic-secret"),
+        ("secret = production-q7hd82kfm3x9wz5tb1nv", "generic-secret"),
+        ("password = \"Summer#Garden2024\"", "password-assignment"),
+    ] {
+        assert_eq!(
+            scan_named(&detector, "config", content),
+            [rule_id],
+            "{content}"
+        );
+    }
+}
+
+#[test]
+fn custom_rules_can_skip_values_made_of_words() {
+    let rule = |allow: &str| {
+        let toml = format!(
+            "[[rule]]\nid = \"pin\"\nname = \"Pin\"\nseverity = \"high\"\npattern = 'pin=(\\S+)'\n{allow}"
+        );
+        let rules = nosecrets_core::parse_rules(&toml, "inline").expect("rules");
+        let filter = Filter::from_config(None, Vec::new()).expect("filter");
+        Detector::new(rules, filter).expect("detector")
+    };
+    let content = "pin=production-value";
+    assert_eq!(scan_named(&rule(""), "config", content), ["pin"]);
+    let filtered = rule("[rule.allow]\ndictionary_words = true\n");
+    assert!(scan_named(&filtered, "config", content).is_empty());
+    assert_eq!(scan_named(&filtered, "config", "pin=q7hd82kf"), ["pin"]);
+}
+
+#[test]
 fn detects_azure_key_in_connection_string() {
     let detector = create_detector();
     let key = format!("{}==", "Ab1/".repeat(21) + "Ab");

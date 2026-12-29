@@ -614,7 +614,7 @@ const MAX_WORD_LEN: usize = 24;
 /// True if dictionary words cover at least half of the characters of `s`.
 /// Words are searched case-insensitively as substrings, so identifier parts
 /// split by case changes, digits and separators are found as well.
-fn is_mostly_dictionary_words(s: &str) -> bool {
+pub(crate) fn is_mostly_dictionary_words(s: &str) -> bool {
     let lower = s.to_ascii_lowercase();
     let bytes = lower.as_bytes();
     // covered[i] = maximum number of characters covered within bytes[..i]

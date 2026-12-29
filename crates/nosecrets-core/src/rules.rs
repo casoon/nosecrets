@@ -98,6 +98,10 @@ pub struct RuleAllow {
     /// accept a connection URI by its host.
     #[serde(default)]
     pub match_patterns: Vec<String>,
+    /// Accepts values made mostly of common words, such as `your-webhook-secret`. Has no effect
+    /// with `word_filter = false` in the entropy configuration.
+    #[serde(default)]
+    pub dictionary_words: bool,
 }
 
 #[derive(Debug, Deserialize)]

@@ -28,6 +28,7 @@ charset = "A-Za-z0-9_-"
 
 [rule.allow]
 patterns = ["^[A-Z_]+$", "example", "your.*here"]
+dictionary_words = true
 # A quoted key (JSON) needs a digit in the value, otherwise it is mostly a name or a label.
 match_patterns = ['''^[^'"]+['"]\s*[=:]\s*['"]?[^'"\d]*['"]?$''']
 
@@ -46,6 +47,7 @@ charset = "A-Za-z0-9_-"
 
 [rule.allow]
 patterns = ["^[A-Z_]+$", "example", "changeme", "xxx"]
+dictionary_words = true
 match_patterns = ['''^[^'"]+['"]\s*[=:]\s*['"]?[^'"\d]*['"]?$''']
 
 [[rule]]
@@ -63,6 +65,7 @@ capture = 1
 min_length = 8
 
 [rule.allow]
+# No `dictionary_words`: people choose passwords made of words.
 # `ENC[` and `ENC(` start values encrypted with SOPS and Jasypt.
 patterns = ["changeme", "password", "^test", "^xxx", "^\\*+$", "^ENC[\\[(]"]
 match_patterns = [

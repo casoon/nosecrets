@@ -26,4 +26,9 @@ if [ -n "$dir" ]; then
   NOSECRETS_CLI_UNMANAGED_INSTALL="$dir"
   export NOSECRETS_CLI_UNMANAGED_INSTALL
 fi
-curl --proto '=https' --tlsv1.2 -LsSf "$url" | sh
+# Download first: in "curl | sh" a failed download would go unnoticed and end with status 0.
+if ! installer="$(curl --proto '=https' --tlsv1.2 -LsSf "$url")"; then
+  echo "Error: could not download $url; nothing was installed." >&2
+  exit 1
+fi
+printf '%s\n' "$installer" | sh

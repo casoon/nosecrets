@@ -5,7 +5,7 @@ nosecrets scan --staged
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/casoon/nosecrets
-    rev: v0.5.3
+    rev: v0.6.0
     hooks:
       - id: nosecrets-system
 

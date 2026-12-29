@@ -275,7 +275,7 @@ installed `nosecrets` binary:
 ```yaml
 repos:
   - repo: https://github.com/casoon/nosecrets
-    rev: v0.5.3 # a release tag
+    rev: v0.6.0 # a release tag
     hooks:
       - id: nosecrets-system
 ```

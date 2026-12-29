@@ -16,44 +16,27 @@ const repo = process.env.NOSECRETS_RELEASE_REPO || 'casoon/nosecrets';
 const baseUrl = process.env.NOSECRETS_RELEASE_BASE_URL || `https://github.com/${repo}/releases/download/${tag}`;
 const tmp = mkdtempSync(path.join(tmpdir(), 'nosecrets-release-'));
 
+// Release archives built by dist (dist-workspace.toml): `nosecrets-cli-<target>`.
 const targets = [
-  {
-    asset: 'nosecrets-aarch64-apple-darwin.tar.gz',
-    vendorDir: 'npm-darwin-arm64',
-    binaryName: 'nosecrets',
-    executable: true,
-  },
-  {
-    asset: 'nosecrets-aarch64-unknown-linux-gnu.tar.gz',
-    vendorDir: 'npm-linux-arm64',
-    binaryName: 'nosecrets',
-    executable: true,
-  },
-  {
-    asset: 'nosecrets-x86_64-unknown-linux-gnu.tar.gz',
-    vendorDir: 'npm-linux-x64',
-    binaryName: 'nosecrets',
-    executable: true,
-  },
-  {
-    asset: 'nosecrets-aarch64-unknown-linux-musl.tar.gz',
-    vendorDir: 'npm-linux-arm64-musl',
-    binaryName: 'nosecrets',
-    executable: true,
-  },
-  {
-    asset: 'nosecrets-x86_64-unknown-linux-musl.tar.gz',
-    vendorDir: 'npm-linux-x64-musl',
-    binaryName: 'nosecrets',
-    executable: true,
-  },
-  {
-    asset: 'nosecrets-x86_64-pc-windows-msvc.zip',
-    vendorDir: 'npm-win32-x64',
-    binaryName: 'nosecrets.exe',
-    executable: false,
-  },
-];
+  ['aarch64-apple-darwin', 'npm-darwin-arm64'],
+  ['x86_64-apple-darwin', 'npm-darwin-x64'],
+  ['aarch64-unknown-linux-gnu', 'npm-linux-arm64'],
+  ['x86_64-unknown-linux-gnu', 'npm-linux-x64'],
+  ['aarch64-unknown-linux-musl', 'npm-linux-arm64-musl'],
+  ['x86_64-unknown-linux-musl', 'npm-linux-x64-musl'],
+  ['aarch64-pc-windows-msvc', 'npm-win32-arm64'],
+  ['x86_64-pc-windows-msvc', 'npm-win32-x64'],
+].map(([target, vendorDir]) => {
+  const windows = target.endsWith('-windows-msvc');
+  return {
+    asset: `nosecrets-cli-${target}${windows ? '.zip' : '.tar.gz'}`,
+    // Unix archives hold the files in a folder named like the archive; zip archives do not.
+    member: windows ? 'nosecrets.exe' : `nosecrets-cli-${target}/nosecrets`,
+    vendorDir,
+    binaryName: windows ? 'nosecrets.exe' : 'nosecrets',
+    executable: !windows,
+  };
+});
 
 function run(command, args, options = {}) {
   execFileSync(command, args, {
@@ -68,13 +51,17 @@ function download(url, destination) {
 }
 
 function readChecksums() {
-  const checksumPath = path.join(tmp, 'SHA256SUMS');
-  download(`${baseUrl}/SHA256SUMS`, checksumPath);
+  const checksumPath = path.join(tmp, 'sha256.sum');
+  download(`${baseUrl}/sha256.sum`, checksumPath);
+  // Lines are `<hash> *<file>` (binary mode marker) or `<hash>  <file>`.
   return new Map(
     readFileSync(checksumPath, 'utf8')
       .trim()
       .split('\n')
-      .map((line) => line.trim().split(/\s+/, 2).reverse())
+      .map((line) => {
+        const [hash, name] = line.trim().split(/\s+/, 2);
+        return [name.replace(/^\*/, ''), hash];
+      })
   );
 }
 
@@ -98,9 +85,9 @@ function extractAsset(assetPath, target) {
   mkdirSync(destination, { recursive: true });
 
   if (assetPath.endsWith('.tar.gz')) {
-    run('tar', ['-xzf', assetPath, '-C', destination]);
+    run('tar', ['-xzf', assetPath, '-C', destination, '--strip-components=1', target.member]);
   } else if (assetPath.endsWith('.zip')) {
-    run('unzip', ['-o', '-j', assetPath, '-d', destination]);
+    run('unzip', ['-o', '-j', assetPath, target.member, '-d', destination]);
   } else {
     throw new Error(`Unsupported asset format: ${assetPath}`);
   }

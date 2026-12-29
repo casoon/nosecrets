@@ -5,15 +5,23 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-29
+
 ### Breaking
 
+- **Library:** `RuleAllow` in `nosecrets-core` has the new public field `dictionary_words`; code that lists all fields needs `..RuleAllow::default()`. Rule files are not affected.
 - **Rules:** the fingerprint of a private key covers the key itself, not only its header line, so ignoring one key no longer ignores every key of the same type. Existing `.nosecretsignore` entries for private keys have to be added again.
+
+### Added
+
+- **Library:** `nosecrets-core` exports `Detector::with_builtin_rules`, `Detector::scan_staged`, `list_staged_files`, `StagedFiles` and `escape_glob`.
+- **Rules:** `allow.dictionary_words` makes a custom rule skip values made mostly of common words. Details: [Custom rules](https://casoon.github.io/nosecrets/docs/reference/custom-rules/).
 
 ### Changed
 
 - **CLI:** `nosecrets scan --staged` starts faster: built-in rules are compiled only when their keyword occurs, and Git lists the staged files while the scan is prepared. Measurements: [Performance](https://casoon.github.io/nosecrets/docs/reference/performance/).
 - **Pages:** the project site uses the current shared theme (0.30.4).
-- **Rules:** the rules for generic API keys and secrets skip values made mostly of common words, such as `getConfigurationApiKeyFromEnvironment()` or `your-webhook-secret`. Custom rules can do the same with `allow.dictionary_words`; `[entropy] word_filter = false` turns it off. Details: [Configuration](https://casoon.github.io/nosecrets/docs/getting-started/configuration/).
+- **Rules:** the rules for generic API keys and secrets skip values made mostly of common words, such as `getConfigurationApiKeyFromEnvironment()` or `your-webhook-secret`. `[entropy] word_filter = false` turns this off. Details: [Configuration](https://casoon.github.io/nosecrets/docs/getting-started/configuration/).
 - **Rules:** GitHub tokens with the prefix `ghp_` or `gho_` are reported only if their built-in checksum is valid, so made-up examples no longer count as critical. Details: [How it works](https://casoon.github.io/nosecrets/docs/concepts/how-it-works/).
 
 ### Fixed
